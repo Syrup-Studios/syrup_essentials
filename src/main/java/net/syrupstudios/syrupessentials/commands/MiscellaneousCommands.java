@@ -8,6 +8,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.ServerStatsCounter;
 import net.minecraft.stats.Stats;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.LevelResource;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
@@ -59,7 +62,24 @@ public final class MiscellaneousCommands {
                                 .executes(context -> showLeaderboard(context, leaderboard)));
                     }
                 });
+        registrar.command("hat", SyrupCommands.Access.EVERYONE,
+                command -> command.executes(MiscellaneousCommands::swapHat));
         registerNickname(registrar, "nickname");
+    }
+
+    private static int swapHat(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null) {
+            context.getSource().sendFailure(Component.translatableWithFallback(
+                    "syrup_essentials.hat.player_only", "Only a player can use this command."));
+            return 0;
+        }
+
+        ItemStack handItem = player.getMainHandItem().copy();
+        ItemStack headItem = player.getItemBySlot(EquipmentSlot.HEAD).copy();
+        player.setItemInHand(InteractionHand.MAIN_HAND, headItem);
+        player.setItemSlot(EquipmentSlot.HEAD, handItem);
+        return 1;
     }
 
     private static void registerNickname(SyrupCommands.Registrar registrar, String commandName) {

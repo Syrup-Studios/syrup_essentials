@@ -30,6 +30,40 @@ public final class AdminCommands {
         registrar.command("invsee", SyrupCommands.Access.GAME_MASTERS,
                 command -> command.then(Commands.argument("player", EntityArgument.player())
                         .executes(AdminCommands::invsee)));
+        registrar.command("heal", SyrupCommands.Access.GAME_MASTERS,
+                command -> command.executes(context -> heal(context, context.getSource().getPlayerOrException()))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(context -> heal(context, EntityArgument.getPlayer(context, "player")))));
+        registrar.command("feed", SyrupCommands.Access.GAME_MASTERS,
+                command -> command.executes(context -> feed(context, context.getSource().getPlayerOrException()))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(context -> feed(context, EntityArgument.getPlayer(context, "player")))));
+        registrar.command("extinguish", SyrupCommands.Access.GAME_MASTERS,
+                command -> command.executes(context -> extinguish(context, context.getSource().getPlayerOrException()))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(context -> extinguish(context, EntityArgument.getPlayer(context, "player")))));
+    }
+
+    private static int heal(CommandContext<CommandSourceStack> context, ServerPlayer player) {
+        player.setHealth(player.getMaxHealth());
+        player.getFoodData().setFoodLevel(20);
+        player.getFoodData().setSaturation(20.0F);
+        player.clearFire();
+        context.getSource().sendSuccess(() -> Component.literal("Healed " + player.getName().getString() + "."), true);
+        return 1;
+    }
+
+    private static int feed(CommandContext<CommandSourceStack> context, ServerPlayer player) {
+        player.getFoodData().setFoodLevel(20);
+        player.getFoodData().setSaturation(20.0F);
+        context.getSource().sendSuccess(() -> Component.literal("Fed " + player.getName().getString() + "."), true);
+        return 1;
+    }
+
+    private static int extinguish(CommandContext<CommandSourceStack> context, ServerPlayer player) {
+        player.clearFire();
+        context.getSource().sendSuccess(() -> Component.literal("Extinguished " + player.getName().getString() + "."), true);
+        return 1;
     }
 
     private static int invsee(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
