@@ -4,6 +4,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 import net.syrupstudios.syruplibrary.teleport.SyrupTeleports;
+import net.syrupstudios.syrupessentials.commands.AdminCommands;
 import net.syrupstudios.syrupessentials.commands.ConfigCommands;
 import net.syrupstudios.syrupessentials.commands.MiscellaneousCommands;
 import net.syrupstudios.syrupessentials.commands.TeleportCommands;
@@ -33,6 +34,10 @@ public final class SyrupEssentials {
 				SyrupEssentialsConfig.get().registerAliasAsWellAsNamespace(),
 				MiscellaneousCommands::register);
 		SyrupCommands.register(MOD_ID, "syrupessentials", true, false, ConfigCommands::register);
+		SyrupCommands.register(MOD_ID, "syrupessentials",
+				SyrupEssentialsConfig.get().registerToNamespace(),
+				SyrupEssentialsConfig.get().registerAliasAsWellAsNamespace(),
+				AdminCommands::register);
 	}
 
 	public static void serverStarted(MinecraftServer server) {
