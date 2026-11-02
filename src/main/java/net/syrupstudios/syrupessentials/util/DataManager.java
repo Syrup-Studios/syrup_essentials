@@ -2,11 +2,11 @@ package net.syrupstudios.syrupessentials.util;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.TagParser;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.storage.LevelResource;
+import net.syrupstudios.syruplibrary.nbt.SyrupSnbt;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.data.WorldData;
@@ -21,8 +21,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-
-import static net.syrupstudios.syrupessentials.util.SNBTFormatter.formatString;
 
 public class DataManager {
     private static final String MOD_PATH = "syrup_essential_data";
@@ -59,11 +57,7 @@ public class DataManager {
         PlayerData playerData = getOrCreatePlayer(minecraftServer,playerUUID).orElseThrow();
         if (Files.exists(path)) {
             try {
-                //? if >=1.21.11 {
-                /*playerData.readNbt(TagParser.parseCompoundFully(new String(Files.readAllBytes(path))));
-                *///?} else {
-                playerData.readNbt(TagParser.parseTag(new String(Files.readAllBytes(path))));
-                //?}
+                playerData.readNbt(SyrupSnbt.parseCompound(Files.readString(path)));
                 PLAYERS.put(playerUUID, playerData);
             } catch (Exception e) {
                 LOGGER.error("Error while reading player data: {}", e.toString());
@@ -86,11 +80,7 @@ public class DataManager {
         WorldData worldData = getOrCreateWorld(minecraftServer).orElseThrow();
         if(Files.exists(path)){
             try {
-                //? if >=1.21.11 {
-                /*worldData.readNbt(TagParser.parseCompoundFully(new String(Files.readAllBytes(path))));
-                *///?} else {
-                worldData.readNbt(TagParser.parseTag(new String(Files.readAllBytes(path))));
-                //?}
+                worldData.readNbt(SyrupSnbt.parseCompound(Files.readString(path)));
                 WORLD_DATA = worldData;
             } catch (Exception e) {
                 LOGGER.error("Error while reading world data: {}", e.toString());
@@ -113,7 +103,7 @@ public class DataManager {
         if(playerData.isUpdate() || homeUpdate){
             Path playerFile = playerDirectory.toPath().resolve(playerData.getPlayerId()+".snbt");
             try{
-                Files.writeString(playerFile, formatString(playerData.writeNbt().toString()));
+                Files.writeString(playerFile, SyrupSnbt.format(playerData.writeNbt()));
                 LOGGER.info("Saved Player File for {}", playerData.getPlayerName());
                 playerData.clearUpdate();
             } catch (Exception e) {
@@ -126,7 +116,7 @@ public class DataManager {
         if(WORLD_DATA.isUpdate()){
             Path worldFile = worldDirectory.toPath().resolve(server.getWorldData().getLevelName()+".snbt");
             try{
-                Files.writeString(worldFile, formatString(WORLD_DATA.writeNbt().toString()));
+                Files.writeString(worldFile, SyrupSnbt.format(WORLD_DATA.writeNbt()));
                 LOGGER.info("Saved world file to {}", worldFile);
                 WORLD_DATA.clearUpdate();
             } catch (Exception e){
@@ -179,11 +169,7 @@ public class DataManager {
         }
         try {
             net.minecraft.nbt.CompoundTag tag;
-            //? if >=1.21.11 {
-            /*tag = TagParser.parseCompoundFully(Files.readString(path));
-            *///?} else {
-            tag = TagParser.parseTag(Files.readString(path));
-            //?}
+            tag = SyrupSnbt.parseCompound(Files.readString(path));
             return PlayerData.CODEC.parse(NbtOps.INSTANCE, tag.get("playerData")).result();
         } catch (Exception e) {
             LOGGER.warn("Could not read saved player data for {}", playerId, e);
