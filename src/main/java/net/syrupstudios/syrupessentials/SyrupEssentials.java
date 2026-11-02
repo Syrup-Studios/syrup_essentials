@@ -8,6 +8,8 @@ import net.syrupstudios.syrupessentials.commands.AdminCommands;
 import net.syrupstudios.syrupessentials.commands.ConfigCommands;
 import net.syrupstudios.syrupessentials.commands.InventoryCommands;
 import net.syrupstudios.syrupessentials.commands.MiscellaneousCommands;
+import net.syrupstudios.syrupessentials.commands.OfflineTeleportCommands;
+import net.syrupstudios.syrupessentials.commands.PlayerAbilityCommands;
 import net.syrupstudios.syrupessentials.commands.TeleportCommands;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.PlayerData;
@@ -43,6 +45,14 @@ public final class SyrupEssentials {
 				SyrupEssentialsConfig.get().registerToNamespace(),
 				SyrupEssentialsConfig.get().registerAliasAsWellAsNamespace(),
 				InventoryCommands::register);
+		SyrupCommands.register(MOD_ID, "syrupessentials",
+				SyrupEssentialsConfig.get().registerToNamespace(),
+				SyrupEssentialsConfig.get().registerAliasAsWellAsNamespace(),
+				PlayerAbilityCommands::register);
+		SyrupCommands.register(MOD_ID, "syrupessentials",
+				SyrupEssentialsConfig.get().registerToNamespace(),
+				SyrupEssentialsConfig.get().registerAliasAsWellAsNamespace(),
+				OfflineTeleportCommands::register);
 	}
 
 	public static void serverStarted(MinecraftServer server) {
@@ -59,6 +69,8 @@ public final class SyrupEssentials {
 	public static void playerJoin(ServerPlayer player) {
 		try {
 			dataManager.loadPlayer(player.getUUID());
+			OfflineTeleportCommands.onPlayerJoin(player);
+			PlayerAbilityCommands.applySavedAbilities(player, DataManager.getOrCreatePlayer(player).orElseThrow());
 			((net.minecraft.server.level.ServerLevel) player.level()).getServer().getPlayerList().broadcastAll(new net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket(
 					net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME,
 					player));

@@ -10,12 +10,15 @@ import net.syrupstudios.syruplibrary.nbt.SyrupSnbt;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.data.WorldData;
+import net.syrupstudios.syruplibrary.teleport.TeleportTarget;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.io.File;
 import java.nio.file.Path;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -33,9 +36,11 @@ public class DataManager {
     private final MinecraftServer minecraftServer;
     private static final Map<UUID, PlayerData> PLAYERS = new HashMap<>();
     private static WorldData WORLD_DATA;
+    private static DataManager INSTANCE;
     private static long currentTick;
 
     public DataManager(MinecraftServer server) {
+        INSTANCE = this;
         this.dataDirectory = server.getWorldPath(LevelResource.ROOT).resolve(MOD_PATH).toFile();
         this.worldDirectory = dataDirectory.toPath().resolve(WORLD_PATH).toFile();
         this.playerDirectory = dataDirectory.toPath().resolve(PLAYER_PATH).toFile();
@@ -112,17 +117,32 @@ public class DataManager {
         }
     }
 
-    public void saveWorld(MinecraftServer server){
+    public boolean saveWorld(MinecraftServer server){
         if(WORLD_DATA.isUpdate()){
             Path worldFile = worldDirectory.toPath().resolve(server.getWorldData().getLevelName()+".snbt");
+            Path tempFile = null;
             try{
-                Files.writeString(worldFile, SyrupSnbt.format(WORLD_DATA.writeNbt()));
+                tempFile = Files.createTempFile(worldDirectory.toPath(), worldFile.getFileName().toString(), ".tmp");
+                Files.writeString(tempFile, SyrupSnbt.format(WORLD_DATA.writeNbt()));
+                try {
+                    Files.move(tempFile, worldFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException ignored) {
+                    Files.move(tempFile, worldFile, StandardCopyOption.REPLACE_EXISTING);
+                }
                 LOGGER.info("Saved world file to {}", worldFile);
                 WORLD_DATA.clearUpdate();
+                return true;
             } catch (Exception e){
+                WORLD_DATA.triggerUpdate();
                 LOGGER.error("Error saving world", e);
+                return false;
+            } finally {
+                if (tempFile != null) {
+                    try { Files.deleteIfExists(tempFile); } catch (Exception ignored) { }
+                }
             }
         }
+        return true;
     }
 
     public void savePlayers(MinecraftServer server){
@@ -181,6 +201,33 @@ public class DataManager {
         return Optional.of(Objects.requireNonNullElseGet(WORLD_DATA, () -> new WorldData(server.getWorldData().getLevelName())));
     }
 
+    public static boolean setPendingTeleport(MinecraftServer server, UUID playerId, TeleportTarget target) {
+        WorldData worldData = Objects.requireNonNull(WORLD_DATA, "World data is not loaded");
+        Optional<TeleportTarget> previous = worldData.getPendingTeleport(playerId);
+        worldData.setPendingTeleport(playerId, target);
+        if (INSTANCE != null && INSTANCE.saveWorld(server)) return true;
+        if (previous.isPresent()) {
+            worldData.setPendingTeleport(playerId, previous.get());
+        } else {
+            worldData.clearPendingTeleport(playerId);
+        }
+        return false;
+    }
+
+    public static Optional<TeleportTarget> getPendingTeleport(UUID playerId) {
+        return Optional.ofNullable(WORLD_DATA).flatMap(worldData -> worldData.getPendingTeleport(playerId));
+    }
+
+    public static void clearPendingTeleport(MinecraftServer server, UUID playerId) {
+        if (WORLD_DATA != null) {
+            Optional<TeleportTarget> pending = WORLD_DATA.getPendingTeleport(playerId);
+            WORLD_DATA.clearPendingTeleport(playerId);
+            if ((INSTANCE == null || !INSTANCE.saveWorld(server)) && pending.isPresent()) {
+                WORLD_DATA.setPendingTeleport(playerId, pending.get());
+            }
+        }
+    }
+
     public void onServerTick(){
         currentTick++;
         if(currentTick % SyrupEssentialsConfig.get().persistence().autosaveIntervalTicks() == 0){
@@ -191,6 +238,7 @@ public class DataManager {
 
     public void flush() {
         WORLD_DATA = null;
+        INSTANCE = null;
         PLAYERS.clear();
         currentTick = 0;
     }

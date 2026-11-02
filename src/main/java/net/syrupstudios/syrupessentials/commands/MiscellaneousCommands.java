@@ -4,6 +4,7 @@ import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.ServerStatsCounter;
@@ -22,15 +23,19 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.nio.file.Path;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.ToDoubleFunction;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
 
 public final class MiscellaneousCommands {
+    private static final Set<UUID> RECORDING_PLAYERS = new HashSet<>();
+    private static final Set<UUID> STREAMING_PLAYERS = new HashSet<>();
     private static final DecimalFormat DECIMAL_FORMAT = new DecimalFormat("########0.00",
             DecimalFormatSymbols.getInstance(Locale.ROOT));
     private static final List<Leaderboard> LEADERBOARDS = List.of(
@@ -65,6 +70,18 @@ public final class MiscellaneousCommands {
         registrar.command("hat", SyrupCommands.Access.EVERYONE,
                 command -> command.executes(MiscellaneousCommands::swapHat));
         registerNickname(registrar, "nickname");
+        registrar.command("nicknamefor", SyrupCommands.Access.GAME_MASTERS, command -> command
+                .then(Commands.argument("player", EntityArgument.player())
+                        .then(Commands.argument("nickname", StringArgumentType.greedyString())
+                                .executes(context -> setNickname(context,
+                                        EntityArgument.getPlayer(context, "player"),
+                                        StringArgumentType.getString(context, "nickname"))))));
+        registrar.command("recording", SyrupCommands.Access.EVERYONE,
+                command -> command.executes(context -> toggleStatus(context, true)));
+        registrar.command("streaming", SyrupCommands.Access.EVERYONE,
+                command -> command.executes(context -> toggleStatus(context, false)));
+        registrar.command("kickme", SyrupCommands.Access.EVERYONE,
+                command -> command.executes(MiscellaneousCommands::kickMe));
     }
 
     private static int swapHat(CommandContext<CommandSourceStack> context) {
@@ -98,6 +115,10 @@ public final class MiscellaneousCommands {
                     "syrup_essentials.nickname.player_only", "Only a player can set a nickname."));
             return 0;
         }
+        return setNickname(context, player, nickname);
+    }
+
+    private static int setNickname(CommandContext<CommandSourceStack> context, ServerPlayer player, String nickname) {
         String cleanedNickname = nickname.trim();
         if (cleanedNickname.length() > 32) {
             context.getSource().sendFailure(Component.translatableWithFallback(
@@ -116,6 +137,65 @@ public final class MiscellaneousCommands {
                 : Component.translatableWithFallback("syrup_essentials.nickname.changed",
                         "Nickname changed to '%s'.", cleanedNickname);
         context.getSource().sendSuccess(() -> message, false);
+        return 1;
+    }
+
+    private static int toggleStatus(CommandContext<CommandSourceStack> context, boolean recording) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null) {
+            context.getSource().sendFailure(Component.literal("Only a player can use this command."));
+            return 0;
+        }
+        Set<UUID> players = recording ? RECORDING_PLAYERS : STREAMING_PLAYERS;
+        boolean enabled;
+        if (players.remove(player.getUUID())) {
+            enabled = false;
+        } else {
+            players.add(player.getUUID());
+            enabled = true;
+        }
+        String status = recording ? "recording" : "streaming";
+        Component message = Component.translatableWithFallback("syrup_essentials." + status + ".status",
+                "%s is %s %s.", player.getDisplayName(), enabled ? "now" : "no longer", status);
+        context.getSource().getServer().getPlayerList().getPlayers()
+                .forEach(recipient -> recipient.sendSystemMessage(message));
+        context.getSource().getServer().getPlayerList().broadcastAll(
+                new net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket(
+                        net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME,
+                        player));
+        return 1;
+    }
+
+    public static boolean isRecording(UUID playerId) {
+        return RECORDING_PLAYERS.contains(playerId);
+    }
+
+    public static boolean isStreaming(UUID playerId) {
+        return STREAMING_PLAYERS.contains(playerId);
+    }
+
+    public static Component decoratePlayerName(UUID playerId, Component name) {
+        if (isRecording(playerId)) {
+            name = Component.literal("[REC] ").withStyle(ChatFormatting.RED).append(name);
+        }
+        if (isStreaming(playerId)) {
+            name = Component.literal("[LIVE] ").withStyle(ChatFormatting.LIGHT_PURPLE).append(name);
+        }
+        return name;
+    }
+
+    public static void clearStatuses(UUID playerId) {
+        RECORDING_PLAYERS.remove(playerId);
+        STREAMING_PLAYERS.remove(playerId);
+    }
+
+    private static int kickMe(CommandContext<CommandSourceStack> context) {
+        ServerPlayer player = context.getSource().getPlayer();
+        if (player == null) {
+            context.getSource().sendFailure(Component.literal("Only a player can use this command."));
+            return 0;
+        }
+        player.connection.disconnect(Component.literal("You disconnected yourself."));
         return 1;
     }
 

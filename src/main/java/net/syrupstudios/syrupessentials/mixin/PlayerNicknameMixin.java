@@ -3,6 +3,7 @@ package net.syrupstudios.syrupessentials.mixin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerPlayer;
+import net.syrupstudios.syrupessentials.commands.MiscellaneousCommands;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.util.DataManager;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,9 +20,10 @@ public abstract class PlayerNicknameMixin {
             return;
         }
         PlayerData data = DataManager.getOrCreatePlayer(player).orElse(null);
+        Component name = callback.getReturnValue();
         if (data != null && data.getNickname() != null && !data.getNickname().isBlank()) {
-            callback.setReturnValue(Component.literal(data.getNickname())
-                    .withStyle(callback.getReturnValue().getStyle()));
+            name = Component.literal(data.getNickname()).withStyle(name.getStyle());
         }
+        callback.setReturnValue(MiscellaneousCommands.decoratePlayerName(player.getUUID(), name));
     }
 }

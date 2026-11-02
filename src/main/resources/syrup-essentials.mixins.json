@@ -6,7 +6,9 @@
 	"mixins": [
 		"TeleportCommandMixin",
 		"PlayerNicknameMixin",
-		"ServerPlayerNicknameMixin"
+		"ServerPlayerNicknameMixin",
+		"ServerPlayerAbilitiesMixin",
+		"PlayerListStatusMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
