@@ -12,6 +12,13 @@ import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.Slot;
+//? if >=26.2 {
+/*import net.minecraft.world.inventory.ContainerInput;
+*///?} else {
+import net.minecraft.world.inventory.ClickType;
+//?}
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 
@@ -34,9 +41,55 @@ public final class AdminCommands {
         }
 
         viewer.openMenu(new SimpleMenuProvider((id, inventory, player) ->
-                new ChestMenu(MenuType.GENERIC_9x5, id, inventory, new PlayerInventoryContainer(target), 5),
+                new InventoryMenu(id, inventory, new PlayerInventoryContainer(target), 5),
                 Component.literal("Inventory: " + target.getName().getString())));
         return 1;
+    }
+
+    private static final class InventoryMenu extends ChestMenu {
+        private InventoryMenu(int id, net.minecraft.world.entity.player.Inventory inventory,
+                              PlayerInventoryContainer container, int rows) {
+            super(MenuType.GENERIC_9x5, id, inventory, container, rows);
+            for (int index = 5; index <= 8; index++) {
+                Slot slot = slots.get(index);
+                Slot blockedSlot = new Slot(slot.container, slot.getContainerSlot(), slot.x, slot.y) {
+                    @Override
+                    public boolean mayPickup(Player player) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean mayPlace(ItemStack stack) {
+                        return false;
+                    }
+                };
+                blockedSlot.index = slot.index;
+                slots.set(index, blockedSlot);
+            }
+        }
+
+        //? if >=26.2 {
+        /*@Override
+        public void clicked(int slot, int button, ContainerInput clickType, Player player) {
+            if (slot >= 5 && slot <= 8) {
+                return;
+            }
+            super.clicked(slot, button, clickType, player);
+        }
+        *///?} else {
+        @Override
+        public void clicked(int slot, int button, ClickType clickType, Player player) {
+            if (slot >= 5 && slot <= 8) {
+                return;
+            }
+            super.clicked(slot, button, clickType, player);
+        }
+        //?}
+
+        @Override
+        public ItemStack quickMoveStack(Player player, int slot) {
+            return slot >= 5 && slot <= 8 ? ItemStack.EMPTY : super.quickMoveStack(player, slot);
+        }
     }
 
     private static final class PlayerInventoryContainer extends SimpleContainer {
@@ -49,7 +102,9 @@ public final class AdminCommands {
 
         @Override
         public ItemStack getItem(int slot) {
-            return slotToInventory(slot) < 0 ? ItemStack.EMPTY : target.getInventory().getItem(slotToInventory(slot));
+            return slotToInventory(slot) < 0
+                    ? slot >= 5 && slot <= 8 ? new ItemStack(Items.BARRIER) : ItemStack.EMPTY
+                    : target.getInventory().getItem(slotToInventory(slot));
         }
 
         @Override
