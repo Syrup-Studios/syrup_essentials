@@ -1,4 +1,3 @@
-# 0.4.2
+# 0.4.3
 
-- Added `/nickname` to set or clear a display name.
-- Added `/leaderboard` to show the top 20 players for supported statistics.
+- Updated the Syrup Library dependency to 0.6.0 and migrated SNBT utilities to it.
