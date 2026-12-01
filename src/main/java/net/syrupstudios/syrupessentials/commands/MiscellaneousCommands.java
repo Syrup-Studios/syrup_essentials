@@ -75,21 +75,27 @@ public final class MiscellaneousCommands {
                     }
                 });
         registrar.command("hat", SyrupCommands.Access.EVERYONE,
+                source -> SyrupEssentialsConfig.get().miscellaneous().hatEnabled(),
                 command -> command.executes(MiscellaneousCommands::swapHat));
         registerNickname(registrar, "nickname");
-        registrar.command("nicknamefor", SyrupCommands.Access.GAME_MASTERS, command -> command
-                .then(Commands.argument("player", EntityArgument.player())
-                        .executes(context -> setNickname(context,
-                                EntityArgument.getPlayer(context, "player"), ""))
-                        .then(Commands.argument("nickname", StringArgumentType.greedyString())
+        registrar.command("nicknamefor", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().miscellaneous().nicknameforEnabled(),
+                command -> command
+                        .then(Commands.argument("player", EntityArgument.player())
                                 .executes(context -> setNickname(context,
-                                        EntityArgument.getPlayer(context, "player"),
-                                        StringArgumentType.getString(context, "nickname"))))));
+                                        EntityArgument.getPlayer(context, "player"), ""))
+                                .then(Commands.argument("nickname", StringArgumentType.greedyString())
+                                        .executes(context -> setNickname(context,
+                                                EntityArgument.getPlayer(context, "player"),
+                                                StringArgumentType.getString(context, "nickname"))))));
         registrar.command("recording", SyrupCommands.Access.EVERYONE,
+                source -> SyrupEssentialsConfig.get().miscellaneous().recordingEnabled(),
                 command -> command.executes(context -> toggleStatus(context, true)));
         registrar.command("streaming", SyrupCommands.Access.EVERYONE,
+                source -> SyrupEssentialsConfig.get().miscellaneous().streamingEnabled(),
                 command -> command.executes(context -> toggleStatus(context, false)));
         registrar.command("kickme", SyrupCommands.Access.EVERYONE,
+                source -> SyrupEssentialsConfig.get().miscellaneous().kickmeEnabled(),
                 command -> command.executes(MiscellaneousCommands::kickMe));
     }
 
@@ -155,9 +161,11 @@ public final class MiscellaneousCommands {
 
     private static int setNickname(CommandContext<CommandSourceStack> context, ServerPlayer player, String nickname) {
         String cleanedNickname = nickname.trim();
-        if (cleanedNickname.length() > 32) {
+        int maxLength = SyrupEssentialsConfig.get().miscellaneous().nicknameMaxLength();
+        if (cleanedNickname.length() > maxLength) {
             context.getSource().sendFailure(Component.translatableWithFallback(
-                    "syrup_essentials.nickname.too_long", "Nickname is too long (maximum 32 characters)."));
+                    "syrup_essentials.nickname.too_long",
+                    "Nickname is too long (maximum %s characters).", maxLength));
             return 0;
         }
 

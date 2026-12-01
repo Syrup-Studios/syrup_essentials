@@ -25,6 +25,7 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
+import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 
 public final class AdminCommands {
     private static final int CONTAINER_SIZE = 45;
@@ -40,17 +41,21 @@ public final class AdminCommands {
 
     public static void register(SyrupCommands.Registrar registrar) {
         registrar.command("invsee", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().admin().invsee().enabled(),
                 command -> command.then(Commands.argument("player", EntityArgument.player())
                         .executes(AdminCommands::invsee)));
         registrar.command("heal", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().admin().heal().enabled(),
                 command -> command.executes(context -> heal(context, context.getSource().getPlayerOrException()))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(context -> heal(context, EntityArgument.getPlayer(context, "player")))));
         registrar.command("feed", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().admin().feed().enabled(),
                 command -> command.executes(context -> feed(context, context.getSource().getPlayerOrException()))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(context -> feed(context, EntityArgument.getPlayer(context, "player")))));
         registrar.command("extinguish", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().admin().extinguish().enabled(),
                 command -> command.executes(context -> extinguish(context, context.getSource().getPlayerOrException()))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(context -> extinguish(context, EntityArgument.getPlayer(context, "player")))));

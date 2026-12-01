@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.storage.LevelResource;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 import net.syrupstudios.syruplibrary.teleport.TeleportTarget;
+import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.util.DataManager;
 
 import java.util.Optional;
@@ -31,6 +32,7 @@ public final class OfflineTeleportCommands {
 
     public static void register(SyrupCommands.Registrar registrar) {
         registrar.command("tp_offline", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().teleportation().tpOffline().enabled(),
                 command -> command
                         .then(Commands.literal("name").then(Commands.argument("player", StringArgumentType.word())
                                 .then(Commands.argument("position", Vec3Argument.vec3(true))

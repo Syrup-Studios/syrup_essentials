@@ -17,6 +17,7 @@ import net.minecraft.world.level.GameType;
 import java.util.UUID;
 //?}
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
+import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.util.DataManager;
 
@@ -34,16 +35,19 @@ public final class PlayerAbilityCommands {
 
     public static void register(SyrupCommands.Registrar registrar) {
         registrar.command("fly", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().abilities().fly().enabled(),
                 command -> command.executes(context -> toggleFlight(context, context.getSource().getPlayerOrException()))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(context -> toggleFlight(context, EntityArgument.getPlayer(context, "player")))));
         registrar.command("god", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().abilities().god().enabled(),
                 command -> command.executes(context -> toggleGod(context, context.getSource().getPlayerOrException()))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(context -> toggleGod(context, EntityArgument.getPlayer(context, "player")))));
         registrar.command("speed", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().abilities().speed().enabled(),
                 command -> command.executes(context -> showSpeed(context, context.getSource().getPlayerOrException()))
-                        .then(Commands.argument("boost_percent", com.mojang.brigadier.arguments.IntegerArgumentType.integer(-100, 2000))
+                        .then(Commands.argument("boost_percent", com.mojang.brigadier.arguments.IntegerArgumentType.integer(-100, 10000))
                         .executes(context -> setSpeed(context, context.getSource().getPlayerOrException()))
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(context -> setSpeed(context, EntityArgument.getPlayer(context, "player"))))));
@@ -69,6 +73,13 @@ public final class PlayerAbilityCommands {
 
     private static int setSpeed(CommandContext<CommandSourceStack> context, ServerPlayer player) {
         int percent = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "boost_percent");
+        int minPercent = SyrupEssentialsConfig.get().abilities().speed().minBoostPercent();
+        int maxPercent = SyrupEssentialsConfig.get().abilities().speed().maxBoostPercent();
+        if (percent < minPercent || percent > maxPercent) {
+            context.getSource().sendFailure(Component.literal(
+                    "Speed boost must be between " + minPercent + "% and " + maxPercent + "%."));
+            return 0;
+        }
         var attribute = player.getAttribute(Attributes.MOVEMENT_SPEED);
         if (attribute == null) {
             context.getSource().sendFailure(Component.literal("Movement speed is unavailable for " + player.getName().getString() + "."));
@@ -108,8 +119,8 @@ public final class PlayerAbilityCommands {
     }
 
     public static void applySavedAbilities(ServerPlayer player, PlayerData data) {
-        applyFlight(player, data.isCanFly());
-        applyGodmode(player, data.isGodmode());
+        applyFlight(player, SyrupEssentialsConfig.get().abilities().fly().enabled() && data.isCanFly());
+        applyGodmode(player, SyrupEssentialsConfig.get().abilities().god().enabled() && data.isGodmode());
     }
 
     private static void applyFlight(ServerPlayer player, boolean enabled) {

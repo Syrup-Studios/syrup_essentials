@@ -45,6 +45,18 @@ public final class SyrupEssentialsConfig {
             "leaderboard_enabled", true, "Whether /leaderboard is available.");
     private static final ConfigValue<Boolean> NICKNAME_ENABLED = MISCELLANEOUS.bool(
             "nickname_enabled", true, "Whether /nickname is available.");
+    private static final ConfigValue<Integer> NICKNAME_MAX_LENGTH = MISCELLANEOUS.integer(
+            "nickname_max_length", 32, 1, 128, "Maximum character length allowed for player nicknames.");
+    private static final ConfigValue<Boolean> NICKNAMEFOR_ENABLED = MISCELLANEOUS.bool(
+            "nicknamefor_enabled", true, "Whether /nicknamefor is available.");
+    private static final ConfigValue<Boolean> HAT_ENABLED = MISCELLANEOUS.bool(
+            "hat_enabled", true, "Whether /hat is available.");
+    private static final ConfigValue<Boolean> RECORDING_ENABLED = MISCELLANEOUS.bool(
+            "recording_enabled", true, "Whether /recording is available.");
+    private static final ConfigValue<Boolean> STREAMING_ENABLED = MISCELLANEOUS.bool(
+            "streaming_enabled", true, "Whether /streaming is available.");
+    private static final ConfigValue<Boolean> KICKME_ENABLED = MISCELLANEOUS.bool(
+            "kickme_enabled", true, "Whether /kickme is available.");
     private static final ConfigSection BACK = TELEPORTATION.section(
             "back", "Controls the location history used by /back.");
     private static final ConfigValue<Boolean> BACK_ENABLED = BACK.bool(
@@ -96,6 +108,71 @@ public final class SyrupEssentialsConfig {
             "warp", "Controls shared server destinations managed by warp commands.");
     private static final ConfigValue<Boolean> WARP_ENABLED = WARP.bool(
             "enabled", true, "Whether warp commands are available.");
+    private static final ConfigSection TP_OFFLINE = TELEPORTATION.section(
+            "tp_offline", "Controls queuing teleports for offline players.");
+    private static final ConfigValue<Boolean> TP_OFFLINE_ENABLED = TP_OFFLINE.bool(
+            "enabled", true, "Whether /tp_offline is available.");
+
+    private static final ConfigSection ADMIN = SPEC.section(
+            "admin", "Moderation and player maintenance commands.");
+    private static final ConfigSection INVSEE = ADMIN.section(
+            "invsee", "Controls inspecting and editing another player's inventory.");
+    private static final ConfigValue<Boolean> INVSEE_ENABLED = INVSEE.bool(
+            "enabled", true, "Whether /invsee is available.");
+    private static final ConfigSection HEAL = ADMIN.section(
+            "heal", "Controls restoring player health and hunger and clearing fire.");
+    private static final ConfigValue<Boolean> HEAL_ENABLED = HEAL.bool(
+            "enabled", true, "Whether /heal is available.");
+    private static final ConfigSection FEED = ADMIN.section(
+            "feed", "Controls restoring player hunger and saturation.");
+    private static final ConfigValue<Boolean> FEED_ENABLED = FEED.bool(
+            "enabled", true, "Whether /feed is available.");
+    private static final ConfigSection EXTINGUISH = ADMIN.section(
+            "extinguish", "Controls clearing fire from players.");
+    private static final ConfigValue<Boolean> EXTINGUISH_ENABLED = EXTINGUISH.bool(
+            "enabled", true, "Whether /extinguish is available.");
+
+    private static final ConfigSection INVENTORY = SPEC.section(
+            "inventory", "Portable container and workstation menu commands.");
+    private static final ConfigSection OPEN = INVENTORY.section(
+            "open", "Controls opening virtual workstation menus.");
+    private static final ConfigValue<Boolean> OPEN_ENABLED = OPEN.bool(
+            "enabled", true, "Whether /open is available.");
+    private static final ConfigValue<Boolean> OPEN_CRAFTING_ENABLED = OPEN.bool(
+            "crafting_enabled", true, "Whether /open crafting is available.");
+    private static final ConfigValue<Boolean> OPEN_ANVIL_ENABLED = OPEN.bool(
+            "anvil_enabled", true, "Whether /open anvil is available.");
+    private static final ConfigValue<Boolean> OPEN_SMITHING_ENABLED = OPEN.bool(
+            "smithing_enabled", true, "Whether /open smithing is available.");
+    private static final ConfigValue<Boolean> OPEN_STONECUTTER_ENABLED = OPEN.bool(
+            "stonecutter_enabled", true, "Whether /open stonecutter is available.");
+    private static final ConfigSection ENDERCHEST = INVENTORY.section(
+            "enderchest", "Controls opening personal or another player's ender chest.");
+    private static final ConfigValue<Boolean> ENDERCHEST_ENABLED = ENDERCHEST.bool(
+            "enabled", true, "Whether /enderchest is available.");
+    private static final ConfigSection TRASHCAN = INVENTORY.section(
+            "trashcan", "Controls opening the disposable trash container.");
+    private static final ConfigValue<Boolean> TRASHCAN_ENABLED = TRASHCAN.bool(
+            "enabled", true, "Whether /trashcan is available.");
+
+    private static final ConfigSection ABILITIES = SPEC.section(
+            "abilities", "Player flight, invulnerability, and movement speed commands.");
+    private static final ConfigSection FLY = ABILITIES.section(
+            "fly", "Controls toggling player flight.");
+    private static final ConfigValue<Boolean> FLY_ENABLED = FLY.bool(
+            "enabled", true, "Whether /fly is available.");
+    private static final ConfigSection GOD = ABILITIES.section(
+            "god", "Controls toggling player invulnerability.");
+    private static final ConfigValue<Boolean> GOD_ENABLED = GOD.bool(
+            "enabled", true, "Whether /god is available.");
+    private static final ConfigSection SPEED = ABILITIES.section(
+            "speed", "Controls adjusting player movement speed.");
+    private static final ConfigValue<Boolean> SPEED_ENABLED = SPEED.bool(
+            "enabled", true, "Whether /speed is available.");
+    private static final ConfigValue<Integer> SPEED_MIN_BOOST_PERCENT = SPEED.integer(
+            "min_boost_percent", -100, -100, 0, "Lowest speed boost percentage allowed by /speed.");
+    private static final ConfigValue<Integer> SPEED_MAX_BOOST_PERCENT = SPEED.integer(
+            "max_boost_percent", 2000, 0, 10000, "Highest speed boost percentage allowed by /speed.");
 
     private static final ConfigSection PERSISTENCE = SPEC.section(
             "persistence", "Background storage settings for player and world data.");
@@ -149,6 +226,9 @@ public final class SyrupEssentialsConfig {
         private static final Teleportation TELEPORTATION_VALUES = new Teleportation();
         private static final Persistence PERSISTENCE_VALUES = new Persistence();
         private static final Miscellaneous MISCELLANEOUS_VALUES = new Miscellaneous();
+        private static final Admin ADMIN_VALUES = new Admin();
+        private static final Inventory INVENTORY_VALUES = new Inventory();
+        private static final Abilities ABILITIES_VALUES = new Abilities();
 
         public boolean registerAliasAsWellAsNamespace() {
             return REGISTER_ALIAS_AS_WELL_AS_NAMESPACE.get();
@@ -169,6 +249,18 @@ public final class SyrupEssentialsConfig {
         public Miscellaneous miscellaneous() {
             return MISCELLANEOUS_VALUES;
         }
+
+        public Admin admin() {
+            return ADMIN_VALUES;
+        }
+
+        public Inventory inventory() {
+            return INVENTORY_VALUES;
+        }
+
+        public Abilities abilities() {
+            return ABILITIES_VALUES;
+        }
     }
 
     public static final class Teleportation {
@@ -180,6 +272,7 @@ public final class SyrupEssentialsConfig {
         private static final Toggle TPL_VALUES = new Toggle(TPL_ENABLED);
         private static final Toggle TPX_VALUES = new Toggle(TPX_ENABLED);
         private static final Jump JUMP_VALUES = new Jump();
+        private static final Toggle TP_OFFLINE_VALUES = new Toggle(TP_OFFLINE_ENABLED);
 
         public Tpa tpa() { return TPA_VALUES; }
         public Home home() { return HOME_VALUES; }
@@ -189,6 +282,7 @@ public final class SyrupEssentialsConfig {
         public Toggle teleportLast() { return TPL_VALUES; }
         public Toggle tpx() { return TPX_VALUES; }
         public Jump jump() { return JUMP_VALUES; }
+        public Toggle tpOffline() { return TP_OFFLINE_VALUES; }
     }
 
     public static class Toggle {
@@ -229,5 +323,57 @@ public final class SyrupEssentialsConfig {
     public static final class Miscellaneous {
         public boolean leaderboardEnabled() { return LEADERBOARD_ENABLED.get(); }
         public boolean nicknameEnabled() { return NICKNAME_ENABLED.get(); }
+        public int nicknameMaxLength() { return NICKNAME_MAX_LENGTH.get(); }
+        public boolean nicknameforEnabled() { return NICKNAMEFOR_ENABLED.get(); }
+        public boolean hatEnabled() { return HAT_ENABLED.get(); }
+        public boolean recordingEnabled() { return RECORDING_ENABLED.get(); }
+        public boolean streamingEnabled() { return STREAMING_ENABLED.get(); }
+        public boolean kickmeEnabled() { return KICKME_ENABLED.get(); }
+    }
+
+    public static final class Admin {
+        private static final Toggle INVSEE_VALUES = new Toggle(INVSEE_ENABLED);
+        private static final Toggle HEAL_VALUES = new Toggle(HEAL_ENABLED);
+        private static final Toggle FEED_VALUES = new Toggle(FEED_ENABLED);
+        private static final Toggle EXTINGUISH_VALUES = new Toggle(EXTINGUISH_ENABLED);
+
+        public Toggle invsee() { return INVSEE_VALUES; }
+        public Toggle heal() { return HEAL_VALUES; }
+        public Toggle feed() { return FEED_VALUES; }
+        public Toggle extinguish() { return EXTINGUISH_VALUES; }
+    }
+
+    public static final class Inventory {
+        private static final Open OPEN_VALUES = new Open();
+        private static final Toggle ENDERCHEST_VALUES = new Toggle(ENDERCHEST_ENABLED);
+        private static final Toggle TRASHCAN_VALUES = new Toggle(TRASHCAN_ENABLED);
+
+        public Open open() { return OPEN_VALUES; }
+        public Toggle enderchest() { return ENDERCHEST_VALUES; }
+        public Toggle trashcan() { return TRASHCAN_VALUES; }
+    }
+
+    public static final class Open extends Toggle {
+        private Open() { super(OPEN_ENABLED); }
+        public boolean craftingEnabled() { return OPEN_CRAFTING_ENABLED.get(); }
+        public boolean anvilEnabled() { return OPEN_ANVIL_ENABLED.get(); }
+        public boolean smithingEnabled() { return OPEN_SMITHING_ENABLED.get(); }
+        public boolean stonecutterEnabled() { return OPEN_STONECUTTER_ENABLED.get(); }
+    }
+
+    public static final class Abilities {
+        private static final Toggle FLY_VALUES = new Toggle(FLY_ENABLED);
+        private static final Toggle GOD_VALUES = new Toggle(GOD_ENABLED);
+        private static final Speed SPEED_VALUES = new Speed();
+
+        public Toggle fly() { return FLY_VALUES; }
+        public Toggle god() { return GOD_VALUES; }
+        public Speed speed() { return SPEED_VALUES; }
+    }
+
+    public static final class Speed extends Toggle {
+        private Speed() { super(SPEED_ENABLED); }
+        public int minBoostPercent() { return SPEED_MIN_BOOST_PERCENT.get(); }
+        public int maxBoostPercent() { return SPEED_MAX_BOOST_PERCENT.get(); }
     }
 }

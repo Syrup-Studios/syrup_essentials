@@ -1,5 +1,6 @@
 package net.syrupstudios.syrupessentials.commands;
 
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -20,22 +21,42 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.BlockPos;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
+import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
+
+import java.util.function.BooleanSupplier;
 
 public final class InventoryCommands {
     private InventoryCommands() { }
 
     public static void register(SyrupCommands.Registrar registrar) {
-        registrar.command("open", SyrupCommands.Access.GAME_MASTERS, command -> {
-            for (String type : new String[]{"crafting", "anvil", "smithing", "stonecutter"}) {
-                command.then(Commands.literal(type).executes(context -> open(context, type)));
-            }
-        });
-        registrar.command("enderchest", SyrupCommands.Access.GAME_MASTERS, command -> command
-                .executes(context -> openEnderChest(context, null))
-                .then(Commands.argument("player", EntityArgument.player())
-                        .executes(context -> openEnderChest(context, EntityArgument.getPlayer(context, "player")))));
+        registrar.command("open", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().inventory().open().enabled(),
+                command -> {
+                    registerOpenType(command, "crafting",
+                            () -> SyrupEssentialsConfig.get().inventory().open().craftingEnabled());
+                    registerOpenType(command, "anvil",
+                            () -> SyrupEssentialsConfig.get().inventory().open().anvilEnabled());
+                    registerOpenType(command, "smithing",
+                            () -> SyrupEssentialsConfig.get().inventory().open().smithingEnabled());
+                    registerOpenType(command, "stonecutter",
+                            () -> SyrupEssentialsConfig.get().inventory().open().stonecutterEnabled());
+                });
+        registrar.command("enderchest", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().inventory().enderchest().enabled(),
+                command -> command
+                        .executes(context -> openEnderChest(context, null))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(context -> openEnderChest(context, EntityArgument.getPlayer(context, "player")))));
         registrar.command("trashcan", SyrupCommands.Access.EVERYONE,
+                source -> SyrupEssentialsConfig.get().inventory().trashcan().enabled(),
                 command -> command.executes(InventoryCommands::openTrashcan));
+    }
+
+    private static void registerOpenType(
+            LiteralArgumentBuilder<CommandSourceStack> command, String type, BooleanSupplier enabled) {
+        command.then(Commands.literal(type)
+                .requires(source -> enabled.getAsBoolean())
+                .executes(context -> open(context, type)));
     }
 
     private static int open(CommandContext<CommandSourceStack> context, String type) {
