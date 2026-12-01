@@ -45,7 +45,7 @@ public final class OfflineTeleportCommands {
         String input = StringArgumentType.getString(context, "player");
         Optional<UUID> playerId = resolvePlayerId(server, input);
         if (playerId.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Unknown player name or UUID."));
+            context.getSource().sendFailure(Component.literal("Unknown player name."));
             return 0;
         }
         if (!isKnownPlayer(server, playerId.get())) {
@@ -88,11 +88,7 @@ public final class OfflineTeleportCommands {
     }
 
     public static void onPlayerJoin(ServerPlayer player) {
-        //? if >=1.21.11 {
-        /*MinecraftServer server = ((ServerLevel) player.level()).getServer();
-        *///?} else {
-        MinecraftServer server = player.getServer();
-        //?}
+        MinecraftServer server = ((ServerLevel) player.level()).getServer();
         DataManager.getPendingTeleport(player.getUUID()).ifPresent(target -> {
             ServerLevel destination = server.getLevel(target.dimension());
             if (destination == null || !isValidPosition(target.position())) return;
@@ -115,7 +111,8 @@ public final class OfflineTeleportCommands {
         //? if >=1.21.11 {
         /*return server.services().nameToIdCache().get(input).map(profile -> profile.id());
         *///?} else {
-        return server.getProfileCache().get(input).map(profile -> profile.getId());
+        var cache = server.getProfileCache();
+        return cache == null ? Optional.empty() : cache.get(input).map(profile -> profile.getId());
         //?}
     }
 

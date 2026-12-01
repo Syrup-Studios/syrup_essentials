@@ -2,7 +2,7 @@ mod:
   id: "syrup_essentials"
   name: "Syrup Essentials"
   group: "net.syrupstudios"
-  version: "0.4.3"
+  version: "0.5.0"
   description: "Syrup Studio's Essentials Mod adding commands for players and server operators"
   authors: "SodaSyrup"
   license: "RSL-1.0"

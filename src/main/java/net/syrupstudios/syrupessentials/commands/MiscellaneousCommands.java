@@ -9,9 +9,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.ServerStatsCounter;
 import net.minecraft.stats.Stats;
+//? if >=26.3 {
+/*import net.minecraft.util.Prediction;
+*///?}
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
+//? if >=1.21.1 {
+/*import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+*///?}
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.storage.LevelResource;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
@@ -72,6 +79,8 @@ public final class MiscellaneousCommands {
         registerNickname(registrar, "nickname");
         registrar.command("nicknamefor", SyrupCommands.Access.GAME_MASTERS, command -> command
                 .then(Commands.argument("player", EntityArgument.player())
+                        .executes(context -> setNickname(context,
+                                EntityArgument.getPlayer(context, "player"), ""))
                         .then(Commands.argument("nickname", StringArgumentType.greedyString())
                                 .executes(context -> setNickname(context,
                                         EntityArgument.getPlayer(context, "player"),
@@ -92,11 +101,37 @@ public final class MiscellaneousCommands {
             return 0;
         }
 
-        ItemStack handItem = player.getMainHandItem().copy();
         ItemStack headItem = player.getItemBySlot(EquipmentSlot.HEAD).copy();
-        player.setItemInHand(InteractionHand.MAIN_HAND, headItem);
-        player.setItemSlot(EquipmentSlot.HEAD, handItem);
+        if (!headItem.isEmpty() && !player.isCreative() && hasBindingCurse(headItem)) {
+            context.getSource().sendFailure(Component.translatableWithFallback(
+                    "syrup_essentials.hat.binding_curse", "Cannot remove a Curse of Binding item."));
+            return 0;
+        }
+
+        ItemStack handItem = player.getMainHandItem().copy();
+        if (handItem.getCount() > 1) {
+            player.setItemSlot(EquipmentSlot.HEAD, handItem.copyWithCount(1));
+            player.setItemInHand(InteractionHand.MAIN_HAND, handItem.copyWithCount(handItem.getCount() - 1));
+            if (!headItem.isEmpty()) {
+                //? if >=26.3 {
+                /*player.getInventory().placeItemBackInInventory(headItem, Prediction.SERVER_ONLY);
+                *///?} else {
+                player.getInventory().placeItemBackInInventory(headItem);
+                //?}
+            }
+        } else {
+            player.setItemInHand(InteractionHand.MAIN_HAND, headItem);
+            player.setItemSlot(EquipmentSlot.HEAD, handItem);
+        }
         return 1;
+    }
+
+    private static boolean hasBindingCurse(ItemStack stack) {
+        //? if >=1.21.1 {
+        /*return EnchantmentHelper.has(stack, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE);
+        *///?} else {
+        return EnchantmentHelper.hasBindingCurse(stack);
+        //?}
     }
 
     private static void registerNickname(SyrupCommands.Registrar registrar, String commandName) {
@@ -187,6 +222,11 @@ public final class MiscellaneousCommands {
     public static void clearStatuses(UUID playerId) {
         RECORDING_PLAYERS.remove(playerId);
         STREAMING_PLAYERS.remove(playerId);
+    }
+
+    public static void clearAllStatuses() {
+        RECORDING_PLAYERS.clear();
+        STREAMING_PLAYERS.clear();
     }
 
     private static int kickMe(CommandContext<CommandSourceStack> context) {

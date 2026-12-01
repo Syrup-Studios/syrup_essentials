@@ -1,3 +1,9 @@
-# 0.4.3
+# 0.5.0
 
-- Updated the Syrup Library dependency to 0.6.0 and migrated SNBT utilities to it.
+- Added `/invsee` to view and edit another player's inventory, armor, and offhand.
+- Added `/heal`, `/feed`, and `/extinguish` for yourself or another player.
+- Added `/open` (`crafting`, `anvil`, `smithing`, `stonecutter`), `/enderchest`, and `/trashcan`.
+- Added `/fly`, `/god`, and `/speed`, with `/fly` and `/god` persisting across logins, gamemode changes, and respawns.
+- Added `/hat`, `/nicknamefor`, `/recording`, `/streaming`, and `/kickme`.
+- Added `/tp_offline` to queue teleports for offline players by name or UUID.
+- Fixed `/tpa` and `/tpahere` lookups for nicknamed or status-tagged players, Fabric player-join data loading, and a Forge/NeoForge startup initialization race.

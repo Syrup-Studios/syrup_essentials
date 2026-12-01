@@ -6,6 +6,7 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
@@ -16,6 +17,7 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.BlockPos;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 
@@ -41,7 +43,7 @@ public final class InventoryCommands {
         if (player == null) return playerOnly(context);
         Component title = Component.literal(type.substring(0, 1).toUpperCase() + type.substring(1));
         ContainerLevelAccess access = ContainerLevelAccess.create(player.level(),
-                new BlockPos(0, Integer.MAX_VALUE, 0));
+                "anvil".equals(type) ? new BlockPos(player.getBlockX(), 2047, player.getBlockZ()) : player.blockPosition());
         player.openMenu(new SimpleMenuProvider((id, inventory, user) -> switch (type) {
             case "crafting" -> new VirtualCraftingMenu(id, inventory, access);
             case "anvil" -> new VirtualAnvilMenu(id, inventory, access);
@@ -92,14 +94,94 @@ public final class InventoryCommands {
 
     private static final class EnderChestMenu extends ChestMenu {
         private final ServerPlayer owner;
+
         private EnderChestMenu(int id, net.minecraft.world.entity.player.Inventory inventory, ServerPlayer owner) {
-            super(MenuType.GENERIC_9x3, id, inventory, owner.getEnderChestInventory(), 3);
+            super(MenuType.GENERIC_9x3, id, inventory, new EnderChestContainer(owner), 3);
             this.owner = owner;
         }
 
         @Override
         public boolean stillValid(Player player) {
-            return !owner.isRemoved();
+            return isOwnerValid(owner);
+        }
+    }
+
+    private static boolean isOwnerValid(ServerPlayer owner) {
+        return !owner.isRemoved() && !owner.hasDisconnected();
+    }
+
+    private static final class EnderChestContainer implements Container {
+        private final ServerPlayer owner;
+
+        private EnderChestContainer(ServerPlayer owner) {
+            this.owner = owner;
+        }
+
+        @Override
+        public int getContainerSize() {
+            return owner.getEnderChestInventory().getContainerSize();
+        }
+
+        @Override
+        public boolean isEmpty() {
+            return !isOwnerValid(owner) || owner.getEnderChestInventory().isEmpty();
+        }
+
+        @Override
+        public ItemStack getItem(int slot) {
+            return isOwnerValid(owner) ? owner.getEnderChestInventory().getItem(slot) : ItemStack.EMPTY;
+        }
+
+        @Override
+        public ItemStack removeItem(int slot, int count) {
+            if (!isOwnerValid(owner)) {
+                return ItemStack.EMPTY;
+            }
+            ItemStack removed = owner.getEnderChestInventory().removeItem(slot, count);
+            if (!removed.isEmpty()) {
+                setChanged();
+            }
+            return removed;
+        }
+
+        @Override
+        public ItemStack removeItemNoUpdate(int slot) {
+            if (!isOwnerValid(owner)) {
+                return ItemStack.EMPTY;
+            }
+            ItemStack removed = owner.getEnderChestInventory().removeItemNoUpdate(slot);
+            if (!removed.isEmpty()) {
+                setChanged();
+            }
+            return removed;
+        }
+
+        @Override
+        public void setItem(int slot, ItemStack stack) {
+            if (isOwnerValid(owner)) {
+                owner.getEnderChestInventory().setItem(slot, stack);
+                setChanged();
+            }
+        }
+
+        @Override
+        public void setChanged() {
+            if (isOwnerValid(owner)) {
+                owner.getEnderChestInventory().setChanged();
+            }
+        }
+
+        @Override
+        public boolean stillValid(Player player) {
+            return isOwnerValid(owner);
+        }
+
+        @Override
+        public void clearContent() {
+            if (isOwnerValid(owner)) {
+                owner.getEnderChestInventory().clearContent();
+                setChanged();
+            }
         }
     }
 

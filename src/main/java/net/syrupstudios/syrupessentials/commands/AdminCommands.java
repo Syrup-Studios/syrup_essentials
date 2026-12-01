@@ -7,8 +7,12 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.Container;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.EquipmentSlot;
+//? if <1.21.1 {
+import net.minecraft.world.entity.LivingEntity;
+//?}
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
@@ -23,6 +27,14 @@ import net.minecraft.world.item.ItemStack;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 
 public final class AdminCommands {
+    private static final int CONTAINER_SIZE = 45;
+    private static final EquipmentSlot[] ARMOR_SLOTS = {
+            EquipmentSlot.HEAD,
+            EquipmentSlot.CHEST,
+            EquipmentSlot.LEGS,
+            EquipmentSlot.FEET
+    };
+
     private AdminCommands() {
     }
 
@@ -45,6 +57,10 @@ public final class AdminCommands {
     }
 
     private static int heal(CommandContext<CommandSourceStack> context, ServerPlayer player) {
+        if (!player.isAlive()) {
+            context.getSource().sendFailure(Component.literal("Cannot heal a dead player."));
+            return 0;
+        }
         player.setHealth(player.getMaxHealth());
         player.getFoodData().setFoodLevel(20);
         player.getFoodData().setSaturation(20.0F);
@@ -73,17 +89,52 @@ public final class AdminCommands {
             context.getSource().sendFailure(Component.literal("You cannot view your own inventory."));
             return 0;
         }
+        if (!isTargetValid(target)) {
+            context.getSource().sendFailure(Component.literal("Cannot view inventory of " + target.getName().getString() + "."));
+            return 0;
+        }
 
         viewer.openMenu(new SimpleMenuProvider((id, inventory, player) ->
-                new InventoryMenu(id, inventory, new PlayerInventoryContainer(target), 5),
+                new InventoryMenu(id, inventory, new PlayerInventoryContainer(target), target, 5),
                 Component.literal("Inventory: " + target.getName().getString())));
         return 1;
     }
 
+    private static boolean isTargetValid(ServerPlayer target) {
+        return !target.isRemoved() && target.isAlive() && !target.hasDisconnected();
+    }
+
+    private static boolean canEquip(ServerPlayer target, ItemStack stack, EquipmentSlot equipmentSlot) {
+        //? if >=1.21.11 {
+        /*return target.isEquippableInSlot(stack, equipmentSlot);
+        *///?} else if >=1.21.1 {
+        /*return target.getEquipmentSlotForItem(stack) == equipmentSlot;
+        *///?} else {
+        return LivingEntity.getEquipmentSlotForItem(stack) == equipmentSlot;
+        //?}
+    }
+
     private static final class InventoryMenu extends ChestMenu {
         private InventoryMenu(int id, net.minecraft.world.entity.player.Inventory inventory,
-                              PlayerInventoryContainer container, int rows) {
+                              PlayerInventoryContainer container, ServerPlayer target, int rows) {
             super(MenuType.GENERIC_9x5, id, inventory, container, rows);
+            for (int index = 0; index < ARMOR_SLOTS.length; index++) {
+                Slot slot = slots.get(index);
+                EquipmentSlot equipmentSlot = ARMOR_SLOTS[index];
+                Slot armorSlot = new Slot(slot.container, slot.getContainerSlot(), slot.x, slot.y) {
+                    @Override
+                    public int getMaxStackSize() {
+                        return 1;
+                    }
+
+                    @Override
+                    public boolean mayPlace(ItemStack stack) {
+                        return isTargetValid(target) && canEquip(target, stack, equipmentSlot);
+                    }
+                };
+                armorSlot.index = slot.index;
+                slots.set(index, armorSlot);
+            }
             for (int index = 5; index <= 8; index++) {
                 Slot slot = slots.get(index);
                 Slot blockedSlot = new Slot(slot.container, slot.getContainerSlot(), slot.x, slot.y) {
@@ -95,6 +146,16 @@ public final class AdminCommands {
                     @Override
                     public boolean mayPlace(ItemStack stack) {
                         return false;
+                    }
+
+                    @Override
+                    public int getMaxStackSize() {
+                        return 0;
+                    }
+
+                    @Override
+                    public int getMaxStackSize(ItemStack stack) {
+                        return 0;
                     }
                 };
                 blockedSlot.index = slot.index;
@@ -121,60 +182,142 @@ public final class AdminCommands {
         //?}
 
         @Override
-        public ItemStack quickMoveStack(Player player, int slot) {
-            return slot >= 5 && slot <= 8 ? ItemStack.EMPTY : super.quickMoveStack(player, slot);
+        public boolean canDragTo(Slot slot) {
+            return !(slot.index >= 5 && slot.index <= 8) && super.canDragTo(slot);
+        }
+
+        @Override
+        public boolean canTakeItemForPickAll(ItemStack carried, Slot targetSlot) {
+            return !(targetSlot.index >= 5 && targetSlot.index <= 8) && super.canTakeItemForPickAll(carried, targetSlot);
+        }
+
+        @Override
+        public ItemStack quickMoveStack(Player player, int slotIndex) {
+            if (slotIndex >= 5 && slotIndex <= 8) {
+                return ItemStack.EMPTY;
+            }
+            Slot slot = slots.get(slotIndex);
+            if (slot == null || !slot.hasItem()) {
+                return ItemStack.EMPTY;
+            }
+            ItemStack stack = slot.getItem();
+            ItemStack copied = stack.copy();
+            if (slotIndex < CONTAINER_SIZE) {
+                if (!moveItemStackTo(stack, CONTAINER_SIZE, slots.size(), true)) {
+                    return ItemStack.EMPTY;
+                }
+            } else if (!moveItemStackTo(stack, 9, CONTAINER_SIZE, false)) {
+                return ItemStack.EMPTY;
+            }
+            if (stack.isEmpty()) {
+                slot.setByPlayer(ItemStack.EMPTY);
+            } else {
+                slot.setChanged();
+            }
+            return copied;
         }
     }
 
-    private static final class PlayerInventoryContainer extends SimpleContainer {
+    private static final class PlayerInventoryContainer implements Container {
         private final ServerPlayer target;
 
         private PlayerInventoryContainer(ServerPlayer target) {
-            super(45);
             this.target = target;
         }
 
         @Override
+        public int getContainerSize() {
+            return CONTAINER_SIZE;
+        }
+
+        @Override
+        public boolean isEmpty() {
+            if (!isTargetValid(target)) {
+                return true;
+            }
+            for (int slot = 0; slot < CONTAINER_SIZE; slot++) {
+                int invSlot = slotToInventory(slot);
+                if (invSlot >= 0 && !target.getInventory().getItem(invSlot).isEmpty()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        @Override
         public ItemStack getItem(int slot) {
-            return slotToInventory(slot) < 0
-                    ? slot >= 5 && slot <= 8 ? new ItemStack(Items.BARRIER) : ItemStack.EMPTY
-                    : target.getInventory().getItem(slotToInventory(slot));
+            if (slot >= 5 && slot <= 8) {
+                return new ItemStack(Items.BARRIER);
+            }
+            int invSlot = slotToInventory(slot);
+            if (invSlot < 0 || !isTargetValid(target)) {
+                return ItemStack.EMPTY;
+            }
+            return target.getInventory().getItem(invSlot);
         }
 
         @Override
         public ItemStack removeItem(int slot, int amount) {
-            return slotToInventory(slot) < 0 || target.isRemoved()
-                    ? ItemStack.EMPTY : target.getInventory().removeItem(slotToInventory(slot), amount);
+            int invSlot = slotToInventory(slot);
+            if (invSlot < 0 || !isTargetValid(target)) {
+                return ItemStack.EMPTY;
+            }
+            ItemStack removed = target.getInventory().removeItem(invSlot, amount);
+            if (!removed.isEmpty()) {
+                setChanged();
+            }
+            return removed;
         }
 
         @Override
         public ItemStack removeItemNoUpdate(int slot) {
-            return slotToInventory(slot) < 0 || target.isRemoved()
-                    ? ItemStack.EMPTY : target.getInventory().removeItemNoUpdate(slotToInventory(slot));
+            int invSlot = slotToInventory(slot);
+            if (invSlot < 0 || !isTargetValid(target)) {
+                return ItemStack.EMPTY;
+            }
+            ItemStack removed = target.getInventory().removeItemNoUpdate(invSlot);
+            if (!removed.isEmpty()) {
+                setChanged();
+            }
+            return removed;
         }
 
         @Override
         public void setItem(int slot, ItemStack stack) {
-            if (slotToInventory(slot) >= 0 && !target.isRemoved()) {
-                target.getInventory().setItem(slotToInventory(slot), stack);
+            int invSlot = slotToInventory(slot);
+            if (invSlot >= 0 && isTargetValid(target)) {
+                target.getInventory().setItem(invSlot, stack);
+                setChanged();
             }
         }
 
         @Override
         public void setChanged() {
-            if (!target.isRemoved()) {
+            if (isTargetValid(target)) {
                 target.getInventory().setChanged();
+                target.inventoryMenu.broadcastChanges();
             }
         }
 
         @Override
         public boolean stillValid(Player player) {
-            return !target.isRemoved();
+            return isTargetValid(target);
         }
 
         @Override
         public boolean canPlaceItem(int slot, ItemStack stack) {
-            return slotToInventory(slot) >= 0 && !target.isRemoved();
+            int invSlot = slotToInventory(slot);
+            if (invSlot < 0 || !isTargetValid(target)) {
+                return false;
+            }
+            if (slot < ARMOR_SLOTS.length) {
+                return canEquip(target, stack, ARMOR_SLOTS[slot]);
+            }
+            return true;
+        }
+
+        @Override
+        public void clearContent() {
         }
 
         private static int slotToInventory(int slot) {
@@ -184,7 +327,7 @@ public final class AdminCommands {
             if (slot == 4) {
                 return 40;
             }
-            return slot >= 9 && slot < 45 ? slot - 9 : -1;
+            return slot >= 9 && slot < CONTAINER_SIZE ? slot - 9 : -1;
         }
     }
 }

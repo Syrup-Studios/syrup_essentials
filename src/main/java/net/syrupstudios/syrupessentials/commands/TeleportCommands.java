@@ -540,7 +540,7 @@ public class TeleportCommands {
             Integer result = TeleportManager.tpaRequest(
                     serverPlayer,
                     context.getSource().getServer(),
-                    EntityArgument.getPlayer(context, "player").getDisplayName().getString()
+                    EntityArgument.getPlayer(context, "player").getName().getString()
             );
             if(result.equals(1)){
                 CommandUtil.commandSuccess("Sending TPA Request..", context);
@@ -566,7 +566,7 @@ public class TeleportCommands {
             int result = TeleportManager.tpaHereRequest(
                     sender,
                     context.getSource().getServer(),
-                    target.getDisplayName().getString()
+                    target.getName().getString()
             );
 
             if (result == 1) {

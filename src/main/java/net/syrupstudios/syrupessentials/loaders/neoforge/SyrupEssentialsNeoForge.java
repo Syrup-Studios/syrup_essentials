@@ -1,9 +1,11 @@
 package net.syrupstudios.syrupessentials.loaders.neoforge;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -13,9 +15,13 @@ import net.syrupstudios.syrupessentials.SyrupEssentials;
 
 @Mod(SyrupEssentials.MOD_ID)
 public final class SyrupEssentialsNeoForge {
-    public SyrupEssentialsNeoForge() {
-        SyrupEssentials.initialize();
+    public SyrupEssentialsNeoForge(IEventBus modEventBus) {
+        modEventBus.addListener(this::commonSetup);
         NeoForge.EVENT_BUS.register(this);
+    }
+
+    private void commonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(SyrupEssentials::initialize);
     }
 
     @SubscribeEvent

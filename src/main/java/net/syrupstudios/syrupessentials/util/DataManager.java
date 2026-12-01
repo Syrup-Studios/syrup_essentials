@@ -57,25 +57,32 @@ public class DataManager {
         }
     }
 
+    public void loadPlayer(ServerPlayer player) {
+        loadPlayer(player.getUUID(), getOrCreatePlayer(player).orElseThrow());
+    }
+
     public void loadPlayer(UUID playerUUID){
+        PlayerData playerData = getOrCreatePlayer(minecraftServer, playerUUID).orElseThrow();
+        loadPlayer(playerUUID, playerData);
+    }
+
+    private void loadPlayer(UUID playerUUID, PlayerData playerData) {
         Path path = playerDirectory.toPath().resolve(playerUUID + ".snbt");
-        PlayerData playerData = getOrCreatePlayer(minecraftServer,playerUUID).orElseThrow();
         if (Files.exists(path)) {
             try {
                 playerData.readNbt(SyrupSnbt.parseCompound(Files.readString(path)));
                 PLAYERS.put(playerUUID, playerData);
             } catch (Exception e) {
-                LOGGER.error("Error while reading player data: {}", e.toString());
+                LOGGER.error("Error while reading player data", e);
             }
-        }
-        else {
+        } else {
             try {
                 Files.createFile(path);
                 PLAYERS.put(playerUUID, playerData);
                 playerData.triggerUpdate();
                 savePlayer(playerData);
             } catch (Exception e) {
-                LOGGER.error("Error while creating player data: {}", e.toString());
+                LOGGER.error("Error while creating player data", e);
             }
         }
     }
@@ -118,6 +125,9 @@ public class DataManager {
     }
 
     public boolean saveWorld(MinecraftServer server){
+        if (WORLD_DATA == null) {
+            return false;
+        }
         if(WORLD_DATA.isUpdate()){
             Path worldFile = worldDirectory.toPath().resolve(server.getWorldData().getLevelName()+".snbt");
             Path tempFile = null;
@@ -202,7 +212,10 @@ public class DataManager {
     }
 
     public static boolean setPendingTeleport(MinecraftServer server, UUID playerId, TeleportTarget target) {
-        WorldData worldData = Objects.requireNonNull(WORLD_DATA, "World data is not loaded");
+        WorldData worldData = WORLD_DATA;
+        if (worldData == null) {
+            return false;
+        }
         Optional<TeleportTarget> previous = worldData.getPendingTeleport(playerId);
         worldData.setPendingTeleport(playerId, target);
         if (INSTANCE != null && INSTANCE.saveWorld(server)) return true;

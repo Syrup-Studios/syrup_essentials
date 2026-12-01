@@ -2,6 +2,7 @@ package net.syrupstudios.syrupessentials;
 
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.syrupstudios.syruplibrary.SyrupLibrary;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 import net.syrupstudios.syruplibrary.teleport.SyrupTeleports;
 import net.syrupstudios.syrupessentials.commands.AdminCommands;
@@ -22,11 +23,17 @@ public final class SyrupEssentials {
 	public static final String MOD_ID = "syrup_essentials";
 	private static DataManager dataManager;
 	private static TeleportManager teleportManager;
+	private static boolean initialized;
 
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-	public static void initialize() {
+	public static synchronized void initialize() {
+		if (initialized) {
+			return;
+		}
+		initialized = true;
 		LOGGER.info("Initializing Syrup Essentials");
+		SyrupLibrary.initialize();
 		SyrupEssentialsConfig.initialize();
 		SyrupCommands.register(MOD_ID, "syrupessentials",
 				SyrupEssentialsConfig.get().registerToNamespace(),
@@ -68,7 +75,7 @@ public final class SyrupEssentials {
 
 	public static void playerJoin(ServerPlayer player) {
 		try {
-			dataManager.loadPlayer(player.getUUID());
+			dataManager.loadPlayer(player);
 			OfflineTeleportCommands.onPlayerJoin(player);
 			PlayerAbilityCommands.applySavedAbilities(player, DataManager.getOrCreatePlayer(player).orElseThrow());
 			((net.minecraft.server.level.ServerLevel) player.level()).getServer().getPlayerList().broadcastAll(new net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket(
@@ -76,7 +83,7 @@ public final class SyrupEssentials {
 					player));
 		}
 		catch (Exception e) {
-			LOGGER.error("Error Loading Player: {}", player.getDisplayName().getString());
+			LOGGER.error("Error Loading Player: {}", player.getDisplayName().getString(), e);
 		}
 	}
 
@@ -84,7 +91,7 @@ public final class SyrupEssentials {
 		try {
 			dataManager.loadWorld(server);
 		} catch (Exception e) {
-			LOGGER.error("Error Loading World: {}", server.getWorldData().getLevelName());
+			LOGGER.error("Error Loading World: {}", server.getWorldData().getLevelName(), e);
 		}
 	}
 
@@ -93,7 +100,7 @@ public final class SyrupEssentials {
 			dataManager.savePlayer(DataManager.getOrCreatePlayer(player).orElseThrow());
 		}
 		catch (Exception e) {
-			LOGGER.error("Error Saving Player: {}", player.getDisplayName().getString());
+			LOGGER.error("Error Saving Player: {}", player.getDisplayName().getString(), e);
 		}
 	}
 
@@ -107,5 +114,6 @@ public final class SyrupEssentials {
 		dataManager.savePlayers(server);
 		dataManager.flush();
 		teleportManager.flush();
+		MiscellaneousCommands.clearAllStatuses();
 	}
 }

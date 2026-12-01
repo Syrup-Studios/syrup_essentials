@@ -9,13 +9,19 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.syrupstudios.syrupessentials.SyrupEssentials;
 
 @Mod(SyrupEssentials.MOD_ID)
 public final class SyrupEssentialsForge {
     public SyrupEssentialsForge() {
-        SyrupEssentials.initialize();
+        FMLJavaModLoadingContext.get().getModEventBus().addListener(this::commonSetup);
         MinecraftForge.EVENT_BUS.register(this);
+    }
+
+    private void commonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(SyrupEssentials::initialize);
     }
 
     @SubscribeEvent
