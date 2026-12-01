@@ -10,6 +10,7 @@ import net.syrupstudios.syruplibrary.config.value.ConfigType;
 import net.syrupstudios.syruplibrary.config.value.ConfigValue;
 
 import java.nio.file.Path;
+import java.util.List;
 
 public final class SyrupEssentialsConfig {
     public static final ConfigSpec SPEC = ConfigSpec.builder("syrup_essentials")
@@ -64,6 +65,12 @@ public final class SyrupEssentialsConfig {
     private static final ConfigValue<Integer> BACK_MAX = BACK.integer(
             "max", 10, 0, 1000,
             "Number of recent positions retained per player. Set to 0 to disable history storage.");
+    private static final ConfigValue<Integer> BACK_COOLDOWN = BACK.integer(
+            "cooldown", 0, 0, 604800,
+            "Seconds a player must wait between uses of /back. Set to 0 to disable.");
+    private static final ConfigValue<Integer> BACK_WARMUP = BACK.integer(
+            "warmup", 0, 0, 300,
+            "Seconds a player must stand still before /back teleports them. Set to 0 to disable.");
 
     private static final ConfigSection HOME = TELEPORTATION.section(
             "home", "Controls destinations owned by individual players.");
@@ -72,6 +79,12 @@ public final class SyrupEssentialsConfig {
     private static final ConfigValue<Integer> HOME_MAX = HOME.integer(
             "max", -1, -1, 10000,
             "Maximum homes per player. Use -1 for no limit.");
+    private static final ConfigValue<Integer> HOME_COOLDOWN = HOME.integer(
+            "cooldown", 0, 0, 604800,
+            "Seconds a player must wait between uses of /home. Set to 0 to disable.");
+    private static final ConfigValue<Integer> HOME_WARMUP = HOME.integer(
+            "warmup", 0, 0, 300,
+            "Seconds a player must stand still before /home teleports them. Set to 0 to disable.");
 
     private static final ConfigSection JUMP = TELEPORTATION.section(
             "jump", "Controls the operator-only /jump command.");
@@ -85,6 +98,12 @@ public final class SyrupEssentialsConfig {
             "spawn", "Controls travel to the primary world's spawn point.");
     private static final ConfigValue<Boolean> SPAWN_ENABLED = SPAWN.bool(
             "enabled", true, "Whether /spawn is available.");
+    private static final ConfigValue<Integer> SPAWN_COOLDOWN = SPAWN.integer(
+            "cooldown", 0, 0, 604800,
+            "Seconds a player must wait between uses of /spawn. Set to 0 to disable.");
+    private static final ConfigValue<Integer> SPAWN_WARMUP = SPAWN.integer(
+            "warmup", 0, 0, 300,
+            "Seconds a player must stand still before /spawn teleports them. Set to 0 to disable.");
 
     private static final ConfigSection TPA = TELEPORTATION.section(
             "tpa", "Controls consent-based teleport requests between online players.");
@@ -93,6 +112,12 @@ public final class SyrupEssentialsConfig {
     private static final ConfigValue<Integer> TPA_REQUEST_TIMEOUT = TPA.integer(
             "request_timeout", 30, 1, 3600,
             "Seconds before an unanswered teleport request expires.");
+    private static final ConfigValue<Integer> TPA_COOLDOWN = TPA.integer(
+            "cooldown", 0, 0, 604800,
+            "Seconds a player must wait between accepted TPA teleports. Set to 0 to disable.");
+    private static final ConfigValue<Integer> TPA_WARMUP = TPA.integer(
+            "warmup", 0, 0, 300,
+            "Seconds the teleporting player must stand still after TPA approval. Set to 0 to disable.");
 
     private static final ConfigSection TPL = TELEPORTATION.section(
             "tpl", "Controls the operator command for visiting a player's latest recorded position.");
@@ -108,10 +133,69 @@ public final class SyrupEssentialsConfig {
             "warp", "Controls shared server destinations managed by warp commands.");
     private static final ConfigValue<Boolean> WARP_ENABLED = WARP.bool(
             "enabled", true, "Whether warp commands are available.");
+    private static final ConfigValue<Integer> WARP_COOLDOWN = WARP.integer(
+            "cooldown", 0, 0, 604800,
+            "Seconds a player must wait between uses of /warp. Set to 0 to disable.");
+    private static final ConfigValue<Integer> WARP_WARMUP = WARP.integer(
+            "warmup", 0, 0, 300,
+            "Seconds a player must stand still before /warp teleports them. Set to 0 to disable.");
     private static final ConfigSection TP_OFFLINE = TELEPORTATION.section(
             "tp_offline", "Controls queuing teleports for offline players.");
     private static final ConfigValue<Boolean> TP_OFFLINE_ENABLED = TP_OFFLINE.bool(
             "enabled", true, "Whether /tp_offline is available.");
+
+    private static final ConfigSection WARMUP = TELEPORTATION.section(
+            "warmup", "Controls shared warmup cancellation behavior for teleport commands.");
+    private static final ConfigValue<Boolean> WARMUP_CANCEL_ON_MOVE = WARMUP.bool(
+            "cancel_on_move", true, "Cancel an active teleport warmup if the player moves.");
+    private static final ConfigValue<Boolean> WARMUP_CANCEL_ON_DAMAGE = WARMUP.bool(
+            "cancel_on_damage", true, "Cancel an active teleport warmup if the player takes damage.");
+    private static final ConfigValue<Double> WARMUP_MAX_MOVE_DISTANCE = WARMUP.doubleValue(
+            "max_move_distance", 0.5, "Maximum block distance a player may drift before warmup cancels.");
+
+    private static final ConfigSection RESTRICTIONS = TELEPORTATION.section(
+            "restrictions", "Controls dimension restrictions for player teleport commands.");
+    private static final ConfigValue<List<String>> BLOCKED_DIMENSIONS = RESTRICTIONS.stringList(
+            "blocked_dimensions", List.of(),
+            "Dimension IDs (for example \"minecraft:the_end\") where player teleport commands cannot be used from or teleport into.");
+    private static final ConfigValue<List<String>> SETHOME_BLOCKED_DIMENSIONS = RESTRICTIONS.stringList(
+            "sethome_blocked_dimensions", List.of(),
+            "Dimension IDs where players cannot set homes with /sethome.");
+    private static final ConfigValue<List<String>> BACK_BLOCKED_DIMENSIONS = RESTRICTIONS.stringList(
+            "back_blocked_dimensions", List.of(),
+            "Dimension IDs where /back cannot be used from or return into.");
+
+    private static final ConfigSection RTP = TELEPORTATION.section(
+            "rtp", "Controls random wilderness teleportation via /rtp.");
+    private static final ConfigValue<Boolean> RTP_ENABLED = RTP.bool(
+            "enabled", true, "Whether /rtp is available.");
+    private static final ConfigValue<Integer> RTP_COOLDOWN = RTP.integer(
+            "cooldown", 60, 0, 604800,
+            "Seconds a player must wait between uses of /rtp. Set to 0 to disable.");
+    private static final ConfigValue<Integer> RTP_WARMUP = RTP.integer(
+            "warmup", 0, 0, 300,
+            "Seconds a player must stand still before /rtp teleports them. Set to 0 to disable.");
+    private static final ConfigValue<Integer> RTP_MIN_DISTANCE = RTP.integer(
+            "min_distance", 250, 0, 1000000,
+            "Minimum distance in blocks from the center point for /rtp.");
+    private static final ConfigValue<Integer> RTP_MAX_DISTANCE = RTP.integer(
+            "max_distance", 5000, 1, 1000000,
+            "Maximum distance in blocks from the center point for /rtp.");
+    private static final ConfigValue<Integer> RTP_MAX_ATTEMPTS = RTP.integer(
+            "max_attempts", 25, 1, 200,
+            "Maximum random coordinate checks before /rtp gives up.");
+    private static final ConfigValue<Boolean> RTP_CENTER_ON_PLAYER = RTP.bool(
+            "center_on_player", false,
+            "If true, /rtp searches around the player's current position instead of world spawn.");
+    private static final ConfigValue<Boolean> RTP_AVOID_OCEANS = RTP.bool(
+            "avoid_oceans", true,
+            "If true, /rtp skips ocean and deep ocean biomes.");
+    private static final ConfigValue<List<String>> RTP_ALLOWED_DIMENSIONS = RTP.stringList(
+            "allowed_dimensions", List.of("minecraft:overworld"),
+            "Dimension IDs where /rtp is allowed. Leave empty to allow any non-blocked dimension.");
+    private static final ConfigValue<List<String>> RTP_BLOCKED_DIMENSIONS = RTP.stringList(
+            "blocked_dimensions", List.of(),
+            "Dimension IDs where /rtp is blocked.");
 
     private static final ConfigSection ADMIN = SPEC.section(
             "admin", "Moderation and player maintenance commands.");
@@ -266,23 +350,31 @@ public final class SyrupEssentialsConfig {
     public static final class Teleportation {
         private static final Tpa TPA_VALUES = new Tpa();
         private static final Home HOME_VALUES = new Home();
-        private static final Toggle WARP_VALUES = new Toggle(WARP_ENABLED);
+        private static final TeleportCommandSettings WARP_VALUES =
+                new TeleportCommandSettings(WARP_ENABLED, WARP_COOLDOWN, WARP_WARMUP);
         private static final Back BACK_VALUES = new Back();
-        private static final Toggle SPAWN_VALUES = new Toggle(SPAWN_ENABLED);
+        private static final TeleportCommandSettings SPAWN_VALUES =
+                new TeleportCommandSettings(SPAWN_ENABLED, SPAWN_COOLDOWN, SPAWN_WARMUP);
         private static final Toggle TPL_VALUES = new Toggle(TPL_ENABLED);
         private static final Toggle TPX_VALUES = new Toggle(TPX_ENABLED);
         private static final Jump JUMP_VALUES = new Jump();
         private static final Toggle TP_OFFLINE_VALUES = new Toggle(TP_OFFLINE_ENABLED);
+        private static final Warmup WARMUP_VALUES = new Warmup();
+        private static final Restrictions RESTRICTIONS_VALUES = new Restrictions();
+        private static final Rtp RTP_VALUES = new Rtp();
 
         public Tpa tpa() { return TPA_VALUES; }
         public Home home() { return HOME_VALUES; }
-        public Toggle warp() { return WARP_VALUES; }
+        public TeleportCommandSettings warp() { return WARP_VALUES; }
         public Back back() { return BACK_VALUES; }
-        public Toggle spawn() { return SPAWN_VALUES; }
+        public TeleportCommandSettings spawn() { return SPAWN_VALUES; }
         public Toggle teleportLast() { return TPL_VALUES; }
         public Toggle tpx() { return TPX_VALUES; }
         public Jump jump() { return JUMP_VALUES; }
         public Toggle tpOffline() { return TP_OFFLINE_VALUES; }
+        public Warmup warmup() { return WARMUP_VALUES; }
+        public Restrictions restrictions() { return RESTRICTIONS_VALUES; }
+        public Rtp rtp() { return RTP_VALUES; }
     }
 
     public static class Toggle {
@@ -295,19 +387,60 @@ public final class SyrupEssentialsConfig {
         public boolean enabled() { return value.get(); }
     }
 
-    public static final class Tpa extends Toggle {
-        private Tpa() { super(TPA_ENABLED); }
+    public static class TeleportCommandSettings extends Toggle {
+        private final ConfigValue<Integer> cooldown;
+        private final ConfigValue<Integer> warmup;
+
+        private TeleportCommandSettings(
+                ConfigValue<Boolean> enabled,
+                ConfigValue<Integer> cooldown,
+                ConfigValue<Integer> warmup
+        ) {
+            super(enabled);
+            this.cooldown = cooldown;
+            this.warmup = warmup;
+        }
+
+        public int cooldownSeconds() { return cooldown.get(); }
+        public int warmupSeconds() { return warmup.get(); }
+    }
+
+    public static final class Tpa extends TeleportCommandSettings {
+        private Tpa() { super(TPA_ENABLED, TPA_COOLDOWN, TPA_WARMUP); }
         public int requestTimeoutSeconds() { return TPA_REQUEST_TIMEOUT.get(); }
     }
 
-    public static final class Home extends Toggle {
-        private Home() { super(HOME_ENABLED); }
+    public static final class Home extends TeleportCommandSettings {
+        private Home() { super(HOME_ENABLED, HOME_COOLDOWN, HOME_WARMUP); }
         public int maxHomes() { return HOME_MAX.get(); }
     }
 
-    public static final class Back extends Toggle {
-        private Back() { super(BACK_ENABLED); }
+    public static final class Back extends TeleportCommandSettings {
+        private Back() { super(BACK_ENABLED, BACK_COOLDOWN, BACK_WARMUP); }
         public int maxHistory() { return BACK_MAX.get(); }
+    }
+
+    public static final class Warmup {
+        public boolean cancelOnMove() { return WARMUP_CANCEL_ON_MOVE.get(); }
+        public boolean cancelOnDamage() { return WARMUP_CANCEL_ON_DAMAGE.get(); }
+        public double maxMoveDistance() { return WARMUP_MAX_MOVE_DISTANCE.get(); }
+    }
+
+    public static final class Restrictions {
+        public List<String> blockedDimensions() { return BLOCKED_DIMENSIONS.get(); }
+        public List<String> sethomeBlockedDimensions() { return SETHOME_BLOCKED_DIMENSIONS.get(); }
+        public List<String> backBlockedDimensions() { return BACK_BLOCKED_DIMENSIONS.get(); }
+    }
+
+    public static final class Rtp extends TeleportCommandSettings {
+        private Rtp() { super(RTP_ENABLED, RTP_COOLDOWN, RTP_WARMUP); }
+        public int minDistance() { return RTP_MIN_DISTANCE.get(); }
+        public int maxDistance() { return RTP_MAX_DISTANCE.get(); }
+        public int maxAttempts() { return RTP_MAX_ATTEMPTS.get(); }
+        public boolean centerOnPlayer() { return RTP_CENTER_ON_PLAYER.get(); }
+        public boolean avoidOceans() { return RTP_AVOID_OCEANS.get(); }
+        public List<String> allowedDimensions() { return RTP_ALLOWED_DIMENSIONS.get(); }
+        public List<String> blockedDimensions() { return RTP_BLOCKED_DIMENSIONS.get(); }
     }
 
     public static final class Jump extends Toggle {

@@ -96,6 +96,7 @@ public final class SyrupEssentials {
 	}
 
 	public static void playerLeave(ServerPlayer player) {
+		TeleportManager.cancelWarmup(player.getUUID());
 		try {
 			dataManager.savePlayer(DataManager.getOrCreatePlayer(player).orElseThrow());
 		}
@@ -106,7 +107,7 @@ public final class SyrupEssentials {
 
 	public static void tick(MinecraftServer minecraftServer) {
 		dataManager.onServerTick();
-		teleportManager.onServerTick();
+		teleportManager.onServerTick(minecraftServer);
 	}
 
 	public static void serverStopping(MinecraftServer server) {

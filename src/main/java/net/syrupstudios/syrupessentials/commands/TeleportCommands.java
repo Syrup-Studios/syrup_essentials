@@ -33,6 +33,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static net.syrupstudios.syrupessentials.util.TeleportManager.teleportPlayer;
 
@@ -135,6 +137,77 @@ public class TeleportCommands {
         registrar.command("jump", SyrupCommands.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().teleportation().jump().enabled(),
                 command -> command.executes(TeleportCommands::jump));
+
+        registrar.command("rtp", SyrupCommands.Access.EVERYONE,
+                source -> SyrupEssentialsConfig.get().teleportation().rtp().enabled(),
+                command -> command.executes(TeleportCommands::rtp));
+    }
+
+    private static int runPlayerTeleport(
+            CommandContext<CommandSourceStack> context,
+            TeleportManager.TeleportType type,
+            TeleportTarget initialTarget,
+            Supplier<Optional<TeleportTarget>> targetSupplier,
+            boolean addToHistory,
+            Consumer<TeleportTarget> onSuccess
+    ) throws CommandSyntaxException {
+        ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
+        Optional<String> blocked = TeleportManager.checkOriginAndDestination(
+                serverPlayer, type, initialTarget.dimension());
+        if (blocked.isPresent()) {
+            context.getSource().sendFailure(Component.literal(blocked.get()));
+            return 0;
+        }
+        return TeleportManager.scheduleTeleport(
+                context.getSource(), serverPlayer, type, targetSupplier, addToHistory, onSuccess
+        ) ? 1 : 0;
+    }
+
+    private static int rtp(CommandContext<CommandSourceStack> context) {
+        try {
+            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
+            ServerLevel level = (ServerLevel) serverPlayer.level();
+            if (!TeleportManager.isRtpAllowed(level.dimension())) {
+                context.getSource().sendFailure(Component.literal(
+                        "Random teleportation is not allowed in " + TeleportManager.dimensionId(level.dimension()) + "."));
+                return 0;
+            }
+            if (TeleportManager.hasPendingWarmup(serverPlayer.getUUID())) {
+                context.getSource().sendFailure(Component.literal("You already have a teleport in progress."));
+                return 0;
+            }
+            long remaining = TeleportManager.getRemainingCooldownSeconds(
+                    serverPlayer.getUUID(), TeleportManager.TeleportType.RTP);
+            if (remaining > 0) {
+                context.getSource().sendFailure(Component.literal(
+                        "You must wait " + remaining + "s before using /rtp again."));
+                return 0;
+            }
+            Optional<TeleportTarget> target = TeleportManager.findRandomSafeLocation(level, serverPlayer);
+            if (target.isEmpty()) {
+                context.getSource().sendFailure(Component.literal(
+                        "Could not find a safe random teleport location. Please try again."));
+                return 0;
+            }
+            TeleportTarget found = target.get();
+            return TeleportManager.scheduleTeleport(
+                    context.getSource(),
+                    serverPlayer,
+                    TeleportManager.TeleportType.RTP,
+                    () -> Optional.of(found),
+                    true,
+                    dest -> serverPlayer.sendSystemMessage(Component.literal(String.format(
+                            Locale.ROOT,
+                            "Teleported to %d, %d, %d.",
+                            (int) Math.floor(dest.position().x),
+                            (int) Math.floor(dest.position().y),
+                            (int) Math.floor(dest.position().z))))
+            ) ? 1 : 0;
+        } catch (Exception e) {
+            LOGGER.error("Error running /rtp", e);
+            context.getSource().sendFailure(Component.literal("Unable to find a random teleport location."));
+            return 0;
+        }
     }
 
     private static int tpx(CommandContext<CommandSourceStack> context) {
@@ -186,18 +259,18 @@ public class TeleportCommands {
     }
 
     private static int spawn(CommandContext<CommandSourceStack> context) {
-        try{
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            Level level = context.getSource().getServer().overworld();
-            //? if >=1.21.11 {
-            /*BlockPos spawnPos = level.getRespawnData().pos();*/
-            //?} else {
-            BlockPos spawnPos = level.getSharedSpawnPos();
-            //?}
-            teleportPlayer(
-                    new TeleportTarget(level.dimension(), Vec3.atCenterOf(spawnPos), 0.0f, 0.0f),
-                    serverPlayer,
-                    true
+        try {
+            ServerLevel level = context.getSource().getServer().overworld();
+            BlockPos spawnPos = TeleportManager.getWorldSpawnPos(level);
+            TeleportTarget spawnTarget = new TeleportTarget(
+                    level.dimension(), Vec3.atCenterOf(spawnPos), 0.0f, 0.0f);
+            return runPlayerTeleport(
+                    context,
+                    TeleportManager.TeleportType.SPAWN,
+                    spawnTarget,
+                    () -> Optional.of(spawnTarget),
+                    true,
+                    dest -> { }
             );
         } catch (Exception e) {
             LOGGER.error("Error teleporting player to spawn", e);
@@ -233,20 +306,26 @@ public class TeleportCommands {
     }
 
     private static int back(CommandContext<CommandSourceStack> context) {
-        try{
+        try {
             ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
             PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            Optional<TeleportTarget> lastLocation = player.popLocationHistory();
+            Optional<TeleportTarget> lastLocation = player.peekLocationHistory();
 
-            if(lastLocation.isPresent()){
-                teleportPlayer(lastLocation.get(), serverPlayer, false);
-                CommandUtil.commandSuccess("Returned to last location", context);
-                return 1;
-            }
-            else {
+            if (lastLocation.isPresent()) {
+                return runPlayerTeleport(
+                        context,
+                        TeleportManager.TeleportType.BACK,
+                        lastLocation.get(),
+                        player::peekLocationHistory,
+                        false,
+                        dest -> {
+                            player.popLocationHistory();
+                            serverPlayer.sendSystemMessage(Component.literal("Returned to last location"));
+                        }
+                );
+            } else {
                 CommandUtil.commandFailure("No Previous location to teleport to..", context);
             }
-
         } catch (Exception e) {
             LOGGER.error("Error teleporting player to last location", e);
         }
@@ -292,30 +371,31 @@ public class TeleportCommands {
     }
 
     private static int warp(CommandContext<CommandSourceStack> context) {
-        try{
+        try {
             ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
             String warpName = context.getArgument("warp_name", String.class);
 
             WorldData worldData = DataManager.getOrCreateWorld(context.getSource().getServer()).orElseThrow();
-            if(worldData.getWarps().getDestinations().containsKey(warpName)){
-                CommandUtil.commandSuccess(
-                        String.format("Warping to: %s", warpName), context);
-                teleportPlayer(
-                        worldData.getWarps().getDestinations().get(warpName),
-                        serverPlayer,
-                        true
+            TeleportTarget warpTarget = worldData.getWarps().getDestinations().get(warpName);
+            if (warpTarget != null) {
+                return runPlayerTeleport(
+                        context,
+                        TeleportManager.TeleportType.WARP,
+                        warpTarget,
+                        () -> Optional.ofNullable(worldData.getWarps().getDestinations().get(warpName)),
+                        true,
+                        dest -> serverPlayer.sendSystemMessage(Component.literal(
+                                String.format("Warping to: %s", warpName)))
                 );
-            }
-            else {
+            } else {
                 CommandUtil.commandFailure(
                         String.format("No Warps Found Named: %s", warpName), context);
                 return 0;
             }
-        } catch (Exception e){
+        } catch (Exception e) {
             CommandUtil.commandFailure("Error Occurred While Warping", context);
             return 0;
         }
-        return 1;
     }
 
     private static int listWarps(CommandContext<CommandSourceStack> context) {
@@ -338,7 +418,7 @@ public class TeleportCommands {
         try{
             ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
             PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            if (!canSetHome(player, "home", context)) {
+            if (!canSetHome(serverPlayer, player, "home", context)) {
                 return 0;
             }
             player.addHome("home", serverPlayer);
@@ -355,7 +435,7 @@ public class TeleportCommands {
             ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
             String homeName = context.getArgument("home_name", String.class);
             PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            if (!canSetHome(player, homeName, context)) {
+            if (!canSetHome(serverPlayer, player, homeName, context)) {
                 return 0;
             }
             player.addHome(homeName, serverPlayer);
@@ -370,10 +450,16 @@ public class TeleportCommands {
     }
 
     private static boolean canSetHome(
+            ServerPlayer serverPlayer,
             PlayerData player,
             String homeName,
             CommandContext<CommandSourceStack> context
     ) {
+        if (TeleportManager.isSetHomeBlocked(serverPlayer.level().dimension())) {
+            context.getSource().sendFailure(Component.literal(
+                    "You cannot set homes in " + TeleportManager.dimensionId(serverPlayer.level().dimension()) + "."));
+            return false;
+        }
         int maximumHomes = SyrupEssentialsConfig.get().teleportation().home().maxHomes();
         String normalizedName = homeName.toLowerCase(Locale.ROOT);
         boolean replacingExistingHome = player.getHomes().getDestinations().containsKey(normalizedName);
@@ -448,25 +534,32 @@ public class TeleportCommands {
         return 0;
     }
 
+    private static Optional<TeleportTarget> resolveDefaultHomeTarget(PlayerData player) {
+        Map<String, TeleportTarget> homes = player.getHomes().getDestinations();
+        if (homes.size() == 1) {
+            return Optional.of(homes.get(homes.keySet().iterator().next()));
+        }
+        return Optional.ofNullable(homes.get("home"));
+    }
+
     private static int home(CommandContext<CommandSourceStack> context) {
         try {
             ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
             PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            Map<String, TeleportTarget> homes = player.getHomes().getDestinations();
-
-            if(homes.size() == 1){
-                teleportPlayer(homes.get(homes.keySet().iterator().next()), serverPlayer, true);
-                return 1;
-            }
-            if(homes.containsKey("home")){
-                teleportPlayer(homes.get("home"), serverPlayer, true);
-                return 1;
-            }
-            else {
+            Optional<TeleportTarget> homeTarget = resolveDefaultHomeTarget(player);
+            if (homeTarget.isPresent()) {
+                return runPlayerTeleport(
+                        context,
+                        TeleportManager.TeleportType.HOME,
+                        homeTarget.get(),
+                        () -> resolveDefaultHomeTarget(player),
+                        true,
+                        dest -> { }
+                );
+            } else {
                 CommandUtil.commandFailure("No default home set.", context);
             }
         } catch (Exception e) {
-
             CommandUtil.commandFailure("Unable To Teleport player to desired home.", context);
         }
         return 0;
@@ -476,14 +569,18 @@ public class TeleportCommands {
         try {
             ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
             PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            player.addTeleportHistory(serverPlayer);
             String homeName = context.getArgument("home_name", String.class);
-
-            if(player.getHomes().getDestinations().containsKey(homeName)){
-                teleportPlayer(player.getHomes().getDestinations().get(homeName), serverPlayer, true);
-                return 1;
-            }
-            else {
+            TeleportTarget homeTarget = player.getHomes().getDestinations().get(homeName);
+            if (homeTarget != null) {
+                return runPlayerTeleport(
+                        context,
+                        TeleportManager.TeleportType.HOME,
+                        homeTarget,
+                        () -> Optional.ofNullable(player.getHomes().getDestinations().get(homeName)),
+                        true,
+                        dest -> { }
+                );
+            } else {
                 CommandUtil.commandFailure(String.format("No home with name: %s", homeName), context);
             }
         } catch (Exception e) {
@@ -493,13 +590,17 @@ public class TeleportCommands {
     }
 
     private static int tpaDeny(CommandContext<CommandSourceStack> context) {
-        return TeleportManager.denyTeleportRequest(context.getSource().getPlayer());
+        try {
+            return TeleportManager.denyTeleportRequest(context.getSource().getPlayerOrException());
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private static int tpaDenyPlayer(CommandContext<CommandSourceStack> context) {
-        try{
+        try {
             return TeleportManager.denyTeleportRequestPlayer(
-                    context.getSource().getPlayer(),
+                    context.getSource().getPlayerOrException(),
                     EntityArgument.getPlayer(context, "player"));
         } catch (Exception e) {
             return 0;
@@ -507,13 +608,17 @@ public class TeleportCommands {
     }
 
     private static int tpaAccept(CommandContext<CommandSourceStack> context) {
-        return TeleportManager.approveTeleportRequest(context.getSource().getPlayer());
+        try {
+            return TeleportManager.approveTeleportRequest(context.getSource().getPlayerOrException());
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private static int tpaAcceptPlayer(CommandContext<CommandSourceStack> context) {
-        try{
+        try {
             return TeleportManager.approveTeleportRequestPlayer(
-                    context.getSource().getPlayer(),
+                    context.getSource().getPlayerOrException(),
                     EntityArgument.getPlayer(context, "player"));
         } catch (Exception e) {
             return 0;
@@ -521,64 +626,51 @@ public class TeleportCommands {
     }
 
     private static int tpaAcceptPlayerUUID(CommandContext<CommandSourceStack> context) {
-        return TeleportManager.approveTeleportRequestPlayer(
-                context.getSource().getPlayer(),
-                context.getSource().getServer().getPlayerList().getPlayer(UuidArgument.getUuid(context, "UUID")));
+        try {
+            return TeleportManager.approveTeleportRequestPlayer(
+                    context.getSource().getPlayerOrException(),
+                    context.getSource().getServer().getPlayerList().getPlayer(UuidArgument.getUuid(context, "UUID")));
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private static int tpaDenyPlayerUUID(CommandContext<CommandSourceStack> context) {
-        return TeleportManager.denyTeleportRequestPlayer(
-                context.getSource().getPlayer(),
-                context.getSource().getServer().getPlayerList().getPlayer(UuidArgument.getUuid(context, "UUID")));
+        try {
+            return TeleportManager.denyTeleportRequestPlayer(
+                    context.getSource().getPlayerOrException(),
+                    context.getSource().getServer().getPlayerList().getPlayer(UuidArgument.getUuid(context, "UUID")));
+        } catch (Exception e) {
+            return 0;
+        }
     }
 
     private static int tpa(CommandContext<CommandSourceStack> context) {
-        try {
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            player.addTeleportHistory(serverPlayer);
-            Integer result = TeleportManager.tpaRequest(
-                    serverPlayer,
-                    context.getSource().getServer(),
-                    EntityArgument.getPlayer(context, "player").getName().getString()
-            );
-            if(result.equals(1)){
-                CommandUtil.commandSuccess("Sending TPA Request..", context);
-            }
-            if(result.equals(0)){
-                CommandUtil.commandFailure("Unable to Send Teleport Request", context);
-            }
-            return result;
-        } catch (Exception e) {
-            CommandUtil.commandFailure("Unable To Process TPA Request.", context);
-            LOGGER.error("Error processing TPA Request.",e);
-        }
-        return 0;
+        return sendTpaRequest(context, false);
     }
 
     private static int tpahere(CommandContext<CommandSourceStack> context) {
+        return sendTpaRequest(context, true);
+    }
+
+    private static int sendTpaRequest(CommandContext<CommandSourceStack> context, boolean tpaHere) {
+        String actionName = tpaHere ? "Teleport-Here" : "TPA";
         try {
             ServerPlayer sender = context.getSource().getPlayerOrException();
             ServerPlayer target = EntityArgument.getPlayer(context, "player");
-            PlayerData player = DataManager.getOrCreatePlayer(sender).orElseThrow();
-            player.addTeleportHistory(sender);
-
-            int result = TeleportManager.tpaHereRequest(
-                    sender,
-                    context.getSource().getServer(),
-                    target.getName().getString()
-            );
-
+            int result = tpaHere
+                    ? TeleportManager.tpaHereRequest(
+                            context.getSource(), sender, context.getSource().getServer(), target.getName().getString())
+                    : TeleportManager.tpaRequest(
+                            context.getSource(), sender, context.getSource().getServer(), target.getName().getString());
             if (result == 1) {
-                CommandUtil.commandSuccess("Sending Teleport-Here Request..", context);
-            } else {
-                CommandUtil.commandFailure("Unable to Send Teleport-Here Request", context);
+                CommandUtil.commandSuccess("Sending " + actionName + " Request..", context);
             }
             return result;
         } catch (Exception e) {
-            CommandUtil.commandFailure("Unable To Process Teleport-Here Request.", context);
-            LOGGER.error("Error processing Teleport-Here Request.", e);
+            CommandUtil.commandFailure("Unable To Process " + actionName + " Request.", context);
+            LOGGER.error("Error processing {} Request.", actionName, e);
+            return 0;
         }
-        return 0;
     }
 }

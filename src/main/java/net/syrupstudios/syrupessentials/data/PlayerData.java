@@ -111,6 +111,14 @@ public class PlayerData {
         triggerUpdate();
     }
 
+    public Optional<TeleportTarget> peekLocationHistory() {
+        trimTeleportHistory();
+        if (!locationHistory.isEmpty()) {
+            return Optional.of(locationHistory.getLast());
+        }
+        return Optional.empty();
+    }
+
     public Optional<TeleportTarget> popLocationHistory() {
         trimTeleportHistory();
         if (!locationHistory.isEmpty()) {
