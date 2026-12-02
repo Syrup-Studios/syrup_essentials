@@ -2,6 +2,7 @@
 
 - Added `/invsee` to view and edit another player's inventory, armor, and offhand.
 - Added `/heal`, `/feed`, and `/extinguish` for yourself or another player.
+- Added `/mute`, `/unmute`, and `/mutelist` with timed or permanent persistence, reasons, and configurable blocked chat commands under `admin.mute`.
 - Added `/open` (`crafting`, `anvil`, `smithing`, `stonecutter`), `/enderchest`, and `/trashcan`.
 - Added `/fly`, `/god`, and `/speed`, with `/fly` and `/god` persisting across logins, gamemode changes, and respawns.
 - Added `/hat`, `/nicknamefor`, `/recording`, `/streaming`, and `/kickme`.

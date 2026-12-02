@@ -215,6 +215,14 @@ public final class SyrupEssentialsConfig {
             "extinguish", "Controls clearing fire from players.");
     private static final ConfigValue<Boolean> EXTINGUISH_ENABLED = EXTINGUISH.bool(
             "enabled", true, "Whether /extinguish is available.");
+    private static final ConfigSection MUTE = ADMIN.section(
+            "mute", "Controls muting players from chat and chat commands.");
+    private static final ConfigValue<Boolean> MUTE_ENABLED = MUTE.bool(
+            "enabled", true, "Whether /mute, /unmute, and /mutelist are available.");
+    private static final ConfigValue<List<String>> MUTE_BLOCKED_COMMANDS = MUTE.stringList(
+            "blocked_commands",
+            List.of("me", "say", "msg", "tell", "w", "teammsg", "tm"),
+            "Command names that muted players cannot run.");
 
     private static final ConfigSection INVENTORY = SPEC.section(
             "inventory", "Portable container and workstation menu commands.");
@@ -469,11 +477,18 @@ public final class SyrupEssentialsConfig {
         private static final Toggle HEAL_VALUES = new Toggle(HEAL_ENABLED);
         private static final Toggle FEED_VALUES = new Toggle(FEED_ENABLED);
         private static final Toggle EXTINGUISH_VALUES = new Toggle(EXTINGUISH_ENABLED);
+        private static final Mute MUTE_VALUES = new Mute();
 
         public Toggle invsee() { return INVSEE_VALUES; }
         public Toggle heal() { return HEAL_VALUES; }
         public Toggle feed() { return FEED_VALUES; }
         public Toggle extinguish() { return EXTINGUISH_VALUES; }
+        public Mute mute() { return MUTE_VALUES; }
+    }
+
+    public static final class Mute extends Toggle {
+        private Mute() { super(MUTE_ENABLED); }
+        public List<String> blockedCommands() { return MUTE_BLOCKED_COMMANDS.get(); }
     }
 
     public static final class Inventory {

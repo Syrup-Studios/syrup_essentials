@@ -22,22 +22,29 @@ public class WorldData {
     private Warps warps;
     private String levelName;
     private Map<String, TeleportTarget> pendingTeleports;
+    private Map<String, MuteEntry> mutes;
     private boolean update = false;
 
     public WorldData(String levelName){
         this.warps = new Warps();
         this.levelName = levelName;
         this.pendingTeleports = new HashMap<>();
+        this.mutes = new HashMap<>();
     }
 
     public WorldData(Warps warps, String levelName){
-        this(warps, levelName, new HashMap<>());
+        this(warps, levelName, Map.of(), Map.of());
     }
 
     public WorldData(Warps warps, String levelName, Map<String, TeleportTarget> pendingTeleports){
+        this(warps, levelName, pendingTeleports, Map.of());
+    }
+
+    public WorldData(Warps warps, String levelName, Map<String, TeleportTarget> pendingTeleports, Map<String, MuteEntry> mutes){
         this.warps = warps;
         this.levelName = levelName;
         this.pendingTeleports = new HashMap<>(pendingTeleports);
+        this.mutes = new HashMap<>(mutes);
     }
 
     public void triggerUpdate(){
@@ -54,7 +61,10 @@ public class WorldData {
             Codec.STRING.fieldOf("levelName").forGetter(worldData -> worldData.levelName),
             Codec.unboundedMap(Codec.STRING, TeleportTarget.CODEC)
                     .optionalFieldOf("pendingTeleports", Map.of())
-                    .forGetter(worldData -> worldData.pendingTeleports)
+                    .forGetter(worldData -> worldData.pendingTeleports),
+            Codec.unboundedMap(Codec.STRING, MuteEntry.CODEC)
+                    .optionalFieldOf("mutes", Map.of())
+                    .forGetter(worldData -> worldData.mutes)
         ).apply(builder, WorldData::new));
 
     public void readNbt(CompoundTag tag){
@@ -64,7 +74,8 @@ public class WorldData {
         worldData.ifPresent(data -> {
             warps = data.getWarps();
             levelName = data.getLevelName();
-            pendingTeleports = data.pendingTeleports;
+            pendingTeleports = new HashMap<>(data.pendingTeleports);
+            mutes = new HashMap<>(data.mutes);
         });
     }
 
@@ -95,6 +106,31 @@ public class WorldData {
 
     public void clearPendingTeleport(UUID playerId) {
         if (pendingTeleports.remove(playerId.toString()) != null) triggerUpdate();
+    }
+
+    /** Stores or replaces a mute record for {@code playerId} and marks world data dirty. */
+    public void setMute(UUID playerId, MuteEntry entry) {
+        mutes.put(playerId.toString(), entry);
+        triggerUpdate();
+    }
+
+    /** Returns the stored mute record for {@code playerId}, if present. */
+    public Optional<MuteEntry> getMute(UUID playerId) {
+        return Optional.ofNullable(mutes.get(playerId.toString()));
+    }
+
+    /** Removes a mute record for {@code playerId}, returning true if one existed. */
+    public boolean clearMute(UUID playerId) {
+        if (mutes.remove(playerId.toString()) != null) {
+            triggerUpdate();
+            return true;
+        }
+        return false;
+    }
+
+    /** Returns an immutable copy of all stored mute entries keyed by player UUID string. */
+    public Map<String, MuteEntry> getMutesSnapshot() {
+        return Map.copyOf(mutes);
     }
 
 }

@@ -8,6 +8,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.storage.LevelResource;
 import net.syrupstudios.syruplibrary.nbt.SyrupSnbt;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
+import net.syrupstudios.syrupessentials.data.MuteEntry;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.data.WorldData;
 import net.syrupstudios.syruplibrary.teleport.TeleportTarget;
@@ -20,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -239,6 +241,73 @@ public class DataManager {
                 WORLD_DATA.setPendingTeleport(playerId, pending.get());
             }
         }
+    }
+
+    /** Saves a mute entry atomically to world data and updates cached player data if loaded. */
+    public static boolean setMute(MinecraftServer server, UUID playerId, MuteEntry entry) {
+        WorldData worldData = WORLD_DATA;
+        if (worldData == null) {
+            return false;
+        }
+        Optional<MuteEntry> previous = worldData.getMute(playerId);
+        worldData.setMute(playerId, entry);
+        if (INSTANCE != null && INSTANCE.saveWorld(server)) {
+            PlayerData data = PLAYERS.get(playerId);
+            if (data != null) {
+                data.updateMuted(true);
+            }
+            return true;
+        }
+        if (previous.isPresent()) {
+            worldData.setMute(playerId, previous.get());
+        } else {
+            worldData.clearMute(playerId);
+        }
+        return false;
+    }
+
+    /** Returns the stored mute entry for {@code playerId}, if any. */
+    public static Optional<MuteEntry> getMute(UUID playerId) {
+        return Optional.ofNullable(WORLD_DATA).flatMap(worldData -> worldData.getMute(playerId));
+    }
+
+    /** Removes a mute entry atomically from world data and clears cached player flag if loaded. */
+    public static boolean clearMute(MinecraftServer server, UUID playerId) {
+        WorldData worldData = WORLD_DATA;
+        if (worldData == null) {
+            return false;
+        }
+        Optional<MuteEntry> previous = worldData.getMute(playerId);
+        if (previous.isEmpty()) {
+            return false;
+        }
+        worldData.clearMute(playerId);
+        if (INSTANCE != null && INSTANCE.saveWorld(server)) {
+            PlayerData data = PLAYERS.get(playerId);
+            if (data != null) {
+                data.updateMuted(false);
+            }
+            return true;
+        }
+        worldData.setMute(playerId, previous.get());
+        return false;
+    }
+
+    /** Returns all stored mute entries keyed by parsed player UUID. */
+    public static Map<UUID, MuteEntry> getAllMutes() {
+        WorldData worldData = WORLD_DATA;
+        if (worldData == null) {
+            return Map.of();
+        }
+        Map<UUID, MuteEntry> result = new LinkedHashMap<>();
+        for (Map.Entry<String, MuteEntry> entry : worldData.getMutesSnapshot().entrySet()) {
+            try {
+                result.put(UUID.fromString(entry.getKey()), entry.getValue());
+            } catch (IllegalArgumentException ignored) {
+                LOGGER.warn("Skipping malformed mute UUID key: {}", entry.getKey());
+            }
+        }
+        return result;
     }
 
     public void onServerTick(){

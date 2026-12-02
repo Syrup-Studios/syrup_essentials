@@ -78,6 +78,14 @@ public class PlayerData {
         triggerUpdate();
     }
 
+    /** Updates the cached mute flag and marks player data dirty when changed. */
+    public void updateMuted(boolean muted) {
+        if (this.isMuted != muted) {
+            this.isMuted = muted;
+            triggerUpdate();
+        }
+    }
+
     public void clearUpdate(){
         this.update = false;
         this.getHomes().clearUpdate();

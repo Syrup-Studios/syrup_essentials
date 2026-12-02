@@ -8,7 +8,9 @@
 		"PlayerNicknameMixin",
 		"ServerPlayerNicknameMixin",
 		"ServerPlayerAbilitiesMixin",
-		"PlayerListStatusMixin"
+		"PlayerListStatusMixin",
+		"ServerGamePacketListenerMuteMixin",
+		"CommandsMuteMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
