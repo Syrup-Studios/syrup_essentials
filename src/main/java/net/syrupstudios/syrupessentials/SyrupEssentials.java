@@ -75,8 +75,11 @@ public final class SyrupEssentials {
 	}
 
 	public static void saveDeathLocation(ServerPlayer player) {
+		if (!SyrupEssentialsConfig.get().teleportation().back().saveDeaths()) {
+			return;
+		}
 		PlayerData playerData = DataManager.getOrCreatePlayer(player).orElseThrow();
-		playerData.addTeleportHistory(SyrupTeleports.capture(player));
+		playerData.addDeathLocation(SyrupTeleports.capture(player));
 	}
 
 	public static void playerJoin(ServerPlayer player) {
@@ -105,7 +108,9 @@ public final class SyrupEssentials {
 	public static void playerLeave(ServerPlayer player) {
 		TeleportManager.cancelWarmup(player.getUUID());
 		try {
-			dataManager.savePlayer(DataManager.getOrCreatePlayer(player).orElseThrow());
+			PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
+			data.updateLastLocation(SyrupTeleports.capture(player));
+			dataManager.savePlayer(data);
 		}
 		catch (Exception e) {
 			LOGGER.error("Error Saving Player: {}", player.getDisplayName().getString(), e);
@@ -118,6 +123,10 @@ public final class SyrupEssentials {
 	}
 
 	public static void serverStopping(MinecraftServer server) {
+		for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+			DataManager.getOrCreatePlayer(online)
+					.ifPresent(data -> data.updateLastLocation(SyrupTeleports.capture(online)));
+		}
 		dataManager.saveWorld(server);
 		dataManager.savePlayers(server);
 		dataManager.flush();

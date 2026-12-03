@@ -50,13 +50,28 @@ public class PlayerData {
     }
 
     public PlayerData(UUID playerId, String playerName, Homes homes, boolean isMuted, boolean canFly, boolean godmode, String nickname) {
+        this(playerId, playerName, homes, isMuted, canFly, godmode, nickname, Optional.empty());
+    }
+
+    public PlayerData(
+            UUID playerId,
+            String playerName,
+            Homes homes,
+            boolean isMuted,
+            boolean canFly,
+            boolean godmode,
+            String nickname,
+            Optional<TeleportTarget> lastLocation
+    ) {
         this.playerId = playerId;
         this.playerName = playerName;
         this.homes = homes;
+        this.locationHistory = new LinkedList<>();
         this.isMuted = isMuted;
         this.canFly = canFly;
         this.godmode = godmode;
         this.nickname = nickname;
+        this.lastLocation = lastLocation.orElse(null);
     }
 
     public static final Codec<PlayerData> CODEC = RecordCodecBuilder.create(builder -> builder.group(
@@ -66,7 +81,9 @@ public class PlayerData {
             Codec.BOOL.fieldOf("isMuted").forGetter(playerData -> playerData.isMuted),
             Codec.BOOL.fieldOf("canFly").forGetter(playerData -> playerData.canFly),
             Codec.BOOL.fieldOf("godmode").forGetter(playerData -> playerData.godmode),
-            Codec.STRING.fieldOf("nickname").forGetter(playerData ->playerData.nickname)
+            Codec.STRING.fieldOf("nickname").forGetter(playerData ->playerData.nickname),
+            TeleportTarget.CODEC.optionalFieldOf("lastLocation")
+                    .forGetter(playerData -> Optional.ofNullable(playerData.lastLocation))
         ).apply(builder, PlayerData::new));
 
     public void triggerUpdate(){
@@ -104,7 +121,22 @@ public class PlayerData {
         addTeleportHistory(SyrupTeleports.capture(player));
     }
 
+    /** Records the player's latest saved position (for offline {@code /teleport_last}) and marks data dirty. */
+    public void updateLastLocation(TeleportTarget target) {
+        this.lastLocation = target;
+        triggerUpdate();
+    }
+
     public void addTeleportHistory(TeleportTarget pos) {
+        if (SyrupEssentialsConfig.get().teleportation().back().onlyOnDeath()) {
+            return;
+        }
+        locationHistory.add(pos);
+        trimTeleportHistory();
+    }
+
+    /** Records a death location into {@code /back} history regardless of {@code only_on_death}. */
+    public void addDeathLocation(TeleportTarget pos) {
         locationHistory.add(pos);
         trimTeleportHistory();
     }

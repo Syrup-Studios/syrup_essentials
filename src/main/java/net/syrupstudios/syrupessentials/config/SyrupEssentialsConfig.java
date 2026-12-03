@@ -87,6 +87,12 @@ public final class SyrupEssentialsConfig {
     private static final ConfigValue<Integer> BACK_WARMUP = BACK.integer(
             "warmup", 0, 0, 300,
             "Seconds a player must stand still before /back teleports them. Set to 0 to disable.");
+    private static final ConfigValue<Boolean> BACK_SAVE_DEATHS = BACK.bool(
+            "save_deaths", true,
+            "Whether death locations are saved into /back history.");
+    private static final ConfigValue<Boolean> BACK_ONLY_ON_DEATH = BACK.bool(
+            "only_on_death", false,
+            "If true, only death locations are saved into /back history and teleports are not recorded.");
 
     private static final ConfigSection HOME = TELEPORTATION.section(
             "home", "Controls destinations owned by individual players.");
@@ -450,6 +456,8 @@ public final class SyrupEssentialsConfig {
     public static final class Back extends TeleportCommandSettings {
         private Back() { super(BACK_ENABLED, BACK_COOLDOWN, BACK_WARMUP); }
         public int maxHistory() { return BACK_MAX.get(); }
+        public boolean saveDeaths() { return BACK_SAVE_DEATHS.get(); }
+        public boolean onlyOnDeath() { return BACK_ONLY_ON_DEATH.get(); }
     }
 
     public static final class Warmup {

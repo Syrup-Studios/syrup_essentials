@@ -150,7 +150,8 @@ public class TeleportCommands {
 
         registrar.command("teleport_last", SyrupCommands.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().teleportation().teleportLast().enabled(),
-                command -> command.then(Commands.argument("player", EntityArgument.player())
+                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                        .suggests(TeleportCommands::suggestOnlinePlayerNames)
                         .executes(TeleportCommands::teleportLast)));
 
         registrar.command("delwarp", SyrupCommands.Access.GAME_MASTERS,
@@ -281,24 +282,41 @@ public class TeleportCommands {
     }
 
     private static int teleportLast(CommandContext<CommandSourceStack> context) {
-        try{
-            ServerPlayer serverPlayer = EntityArgument.getPlayer(context, "player");
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            Optional<TeleportTarget> lastLocation = player.popLocationHistory();
+        try {
+            ServerPlayer caller = context.getSource().getPlayer();
+            if (caller == null) {
+                context.getSource().sendFailure(Component.literal("Only a player can use this command."));
+                return 0;
+            }
+            MinecraftServer server = context.getSource().getServer();
+            String playerInput = StringArgumentType.getString(context, "player");
+            Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
+            if (resolved.isEmpty()) {
+                context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+                return 0;
+            }
+            HomeTargetPlayer target = resolved.get();
+            ServerPlayer onlineTarget = server.getPlayerList().getPlayer(target.id());
+            Optional<TeleportTarget> destination = Optional.empty();
+            if (onlineTarget != null) {
+                PlayerData onlineData = DataManager.getOrCreatePlayer(onlineTarget).orElse(null);
+                if (onlineData != null) {
+                    destination = onlineData.peekLocationHistory()
+                            .or(() -> Optional.ofNullable(onlineData.getLastLocation()));
+                }
+            } else {
+                destination = DataManager.getSavedPlayerData(server, target.id())
+                        .map(PlayerData::getLastLocation);
+            }
 
-            if(lastLocation.isPresent()){
-                teleportPlayer(lastLocation.get(), context.getSource().getPlayerOrException(), true);
-                CommandUtil.commandSuccess(
-                        String.format("Teleporting to last location of %s",
-                                serverPlayer.getDisplayName().getString()), context);
+            if (destination.isPresent()) {
+                teleportPlayer(destination.get(), caller, true);
+                context.getSource().sendSuccess(
+                        () -> Component.literal("Teleporting to last location of " + target.name() + "."), false);
                 return 1;
             }
-            else {
-                CommandUtil.commandFailure(
-                        String.format("No Previous location to teleport to for player %s..",
-                                serverPlayer.getDisplayName().getString()), context);
-            }
-
+            context.getSource().sendFailure(
+                    Component.literal("No previous location found for " + target.name() + "."));
         } catch (Exception e) {
             LOGGER.error("Error teleporting admin to other player's last location", e);
         }
