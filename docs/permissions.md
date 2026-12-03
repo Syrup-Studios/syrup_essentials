@@ -35,7 +35,7 @@ Allowed for all players by default:
 - `trashcan`
 - `nickname`, `nick`, `hat`, `recording`, `streaming`, `kickme`, `leaderboard`
 
-### Game Masters (permission level 2+)
+### Operator (permission level 2+)
 
 Restricted to operators by default:
 

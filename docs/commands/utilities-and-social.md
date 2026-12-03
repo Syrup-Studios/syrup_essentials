@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `/nickname [name]` | Everyone | Sets your display name, or clears it when run with no arguments. |
 | `/nick [name]` | Everyone | Short alias for `/nickname`. |
-| `/nicknamefor <player> [name]` | Game Masters | Sets or clears another player's nickname. |
+| `/nicknamefor <player> [name]` | Operator | Sets or clears another player's nickname. |
 
 When `miscellaneous.nickname_allow_formatting` is `true` (default), nicknames accept `&` formatting codes and `&#RRGGBB` hex colors:
 
@@ -33,7 +33,7 @@ The length limit (`miscellaneous.nickname_max_length`, default `32`) counts visi
 | `/hat` | Everyone | Places the item in your main hand onto your head slot. |
 | `/recording` | Everyone | Toggles a red `[REC]` prefix on your display name. |
 | `/streaming` | Everyone | Toggles a purple `[LIVE]` prefix on your display name. |
-| `/near [radius]` | Game Masters | Lists nearby players and their distance in blocks (default `200`, max `1000`). |
+| `/near [radius]` | Operator | Lists nearby players and their distance in blocks (default `200`, max `1000`). |
 | `/kickme` | Everyone | Disconnects you from the server. |
 | `/leaderboard <stat>` | Everyone | Prints the top 20 players for a vanilla statistic, including offline players from world `stats`. |
 

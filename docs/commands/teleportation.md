@@ -17,10 +17,10 @@ These commands work on both online and offline players:
 
 | Command | Default access | What it does |
 | --- | --- | --- |
-| `/homefor <player> <name>` | Game Masters | Teleports you to another player's home. |
-| `/sethomefor <player> <name>` | Game Masters | Sets a home at your current position for another player. |
-| `/delhomefor <player> <name>` | Game Masters | Deletes a saved home from another player. |
-| `/listhomesfor <player>` | Game Masters | Lists another player's saved homes. |
+| `/homefor <player> <name>` | Operator | Teleports you to another player's home. |
+| `/sethomefor <player> <name>` | Operator | Sets a home at your current position for another player. |
+| `/delhomefor <player> <name>` | Operator | Deletes a saved home from another player. |
+| `/listhomesfor <player>` | Operator | Lists another player's saved homes. |
 
 ## Warps and spawn
 
@@ -28,8 +28,8 @@ These commands work on both online and offline players:
 | --- | --- | --- |
 | `/warp <name>` | Everyone | Teleports to a server warp. |
 | `/listwarps` | Everyone | Lists all server warps. |
-| `/setwarp <name>` | Game Masters | Creates or updates a warp at your current position. |
-| `/delwarp <name>` | Game Masters | Deletes a warp. |
+| `/setwarp <name>` | Operator | Creates or updates a warp at your current position. |
+| `/delwarp <name>` | Operator | Deletes a warp. |
 | `/spawn` | Everyone | Teleports to the primary world spawn. |
 
 ## Teleport requests
@@ -56,11 +56,11 @@ Unanswered requests time out after `teleportation.tpa.request_timeout` seconds (
 
 | Command | Default access | What it does |
 | --- | --- | --- |
-| `/jump` | Game Masters | Teleports to the block you are looking at (up to `128` blocks by default). |
-| `/tpx <dimension> [x y z]` | Game Masters | Teleports directly to another dimension. |
-| `/teleport_last <player>` | Game Masters | Teleports to an online or offline player's latest saved location. |
-| `/tp_offline name <player> <x> <y> <z> [dimension]` | Game Masters | Queues a teleport for an offline player by name. |
-| `/tp_offline id <uuid> <x> <y> <z> [dimension]` | Game Masters | Queues a teleport for an offline player by UUID. |
+| `/jump` | Operator | Teleports to the block you are looking at (up to `128` blocks by default). |
+| `/tpx <dimension> [x y z]` | Operator | Teleports directly to another dimension. |
+| `/teleport_last <player>` | Operator | Teleports to an online or offline player's latest saved location. |
+| `/tp_offline name <player> <x> <y> <z> [dimension]` | Operator | Queues a teleport for an offline player by name. |
+| `/tp_offline id <uuid> <x> <y> <z> [dimension]` | Operator | Queues a teleport for an offline player by UUID. |
 
 Queued offline teleports run automatically the next time that player joins.
 

@@ -6,13 +6,13 @@ All seven stateless vanilla workstations can be opened from anywhere without pla
 
 | Command | Default access | Workstation |
 | --- | --- | --- |
-| `/crafting` | Game Masters | Crafting Table |
-| `/anvil` | Game Masters | Anvil |
-| `/smithing` | Game Masters | Smithing Table |
-| `/stonecutter` | Game Masters | Stonecutter |
-| `/grindstone` | Game Masters | Grindstone |
-| `/loom` | Game Masters | Loom |
-| `/cartography` | Game Masters | Cartography Table |
+| `/crafting` | Operator | Crafting Table |
+| `/anvil` | Operator | Anvil |
+| `/smithing` | Operator | Smithing Table |
+| `/stonecutter` | Operator | Stonecutter |
+| `/grindstone` | Operator | Grindstone |
+| `/loom` | Operator | Loom |
+| `/cartography` | Operator | Cartography Table |
 
 Each workstation has its own enable toggle under `inventory` in [Configuration](../configuration.md).
 
@@ -20,5 +20,5 @@ Each workstation has its own enable toggle under `inventory` in [Configuration](
 
 | Command | Default access | What it does |
 | --- | --- | --- |
-| `/enderchest [player]` | Game Masters | Opens your ender chest, or another online player's ender chest. |
+| `/enderchest [player]` | Operator | Opens your ender chest, or another online player's ender chest. |
 | `/trashcan` | Everyone | Opens a 27-slot menu that deletes any items left inside when closed. |
