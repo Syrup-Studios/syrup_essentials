@@ -209,6 +209,16 @@ public class DataManager {
         }
     }
 
+    /** Persists a player data instance immediately via the active data manager. */
+    public static boolean savePlayerData(PlayerData playerData) {
+        DataManager manager = INSTANCE;
+        if (manager == null) {
+            return false;
+        }
+        manager.savePlayer(playerData);
+        return !playerData.isUpdate() && !playerData.checkForHomeUpdates();
+    }
+
     public static Optional<WorldData> getOrCreateWorld(MinecraftServer server){
         return Optional.of(Objects.requireNonNullElseGet(WORLD_DATA, () -> new WorldData(server.getWorldData().getLevelName())));
     }

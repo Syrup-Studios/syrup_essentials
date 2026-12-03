@@ -8,6 +8,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.logging.LogUtils;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.DimensionArgument;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.UuidArgument;
@@ -17,6 +18,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
 import net.syrupstudios.syruplibrary.teleport.TeleportTarget;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
@@ -28,10 +30,14 @@ import net.syrupstudios.syrupessentials.util.DataManager;
 import net.syrupstudios.syrupessentials.util.TeleportManager;
 import org.slf4j.Logger;
 
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -89,6 +95,47 @@ public class TeleportCommands {
                 command -> command.then(Commands.argument("home_name", StringArgumentType.string())
                         .executes(TeleportCommands::setHome))
                         .executes(TeleportCommands::setDefaultHome));
+
+        registrar.command("homefor", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
+                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                        .suggests(TeleportCommands::suggestOnlinePlayerNames)
+                        .executes(context -> homeFor(context, StringArgumentType.getString(context, "player"), null))
+                        .then(Commands.argument("home_name", StringArgumentType.string())
+                                .suggests(TeleportCommands::suggestHomesFor)
+                                .executes(context -> homeFor(
+                                        context,
+                                        StringArgumentType.getString(context, "player"),
+                                        StringArgumentType.getString(context, "home_name"))))));
+
+        registrar.command("sethomefor", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
+                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                        .suggests(TeleportCommands::suggestOnlinePlayerNames)
+                        .executes(context -> setHomeFor(context, StringArgumentType.getString(context, "player"), "home"))
+                        .then(Commands.argument("home_name", StringArgumentType.string())
+                                .executes(context -> setHomeFor(
+                                        context,
+                                        StringArgumentType.getString(context, "player"),
+                                        StringArgumentType.getString(context, "home_name"))))));
+
+        registrar.command("delhomefor", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
+                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                        .suggests(TeleportCommands::suggestOnlinePlayerNames)
+                        .executes(context -> delHomeFor(context, StringArgumentType.getString(context, "player"), null))
+                        .then(Commands.argument("home_name", StringArgumentType.string())
+                                .suggests(TeleportCommands::suggestHomesFor)
+                                .executes(context -> delHomeFor(
+                                        context,
+                                        StringArgumentType.getString(context, "player"),
+                                        StringArgumentType.getString(context, "home_name"))))));
+
+        registrar.command("listhomesfor", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
+                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                        .suggests(TeleportCommands::suggestOnlinePlayerNames)
+                        .executes(context -> listHomesFor(context, StringArgumentType.getString(context, "player")))));
 
         registrar.command("warp", SyrupCommands.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().warp().enabled(),
@@ -540,6 +587,229 @@ public class TeleportCommands {
             return Optional.of(homes.get(homes.keySet().iterator().next()));
         }
         return Optional.ofNullable(homes.get("home"));
+    }
+
+    private record HomeTargetPlayer(UUID id, String name) {
+    }
+
+    private static CompletableFuture<Suggestions> suggestOnlinePlayerNames(
+            CommandContext<CommandSourceStack> context,
+            SuggestionsBuilder builder
+    ) {
+        List<String> names = context.getSource().getServer().getPlayerList().getPlayers().stream()
+                .map(player -> player.getName().getString())
+                .toList();
+        return SharedSuggestionProvider.suggest(names, builder);
+    }
+
+    private static CompletableFuture<Suggestions> suggestHomesFor(
+            CommandContext<CommandSourceStack> context,
+            SuggestionsBuilder builder
+    ) {
+        try {
+            String playerInput = StringArgumentType.getString(context, "player");
+            MinecraftServer server = context.getSource().getServer();
+            Optional<HomeTargetPlayer> target = resolveHomeTarget(server, playerInput);
+            if (target.isEmpty()) {
+                return builder.buildFuture();
+            }
+            Optional<PlayerData> data = DataManager.getSavedPlayerData(server, target.get().id());
+            if (data.isEmpty()) {
+                return builder.buildFuture();
+            }
+            return SharedSuggestionProvider.suggest(data.get().getHomes().getDestinations().keySet(), builder);
+        } catch (Exception ignored) {
+            return builder.buildFuture();
+        }
+    }
+
+    private static Optional<HomeTargetPlayer> resolveHomeTarget(MinecraftServer server, String input) {
+        for (ServerPlayer online : server.getPlayerList().getPlayers()) {
+            String name = online.getName().getString();
+            if (name.equalsIgnoreCase(input)) {
+                return Optional.of(new HomeTargetPlayer(online.getUUID(), name));
+            }
+        }
+        try {
+            UUID parsedId = UUID.fromString(input);
+            ServerPlayer online = server.getPlayerList().getPlayer(parsedId);
+            if (online != null) {
+                return Optional.of(new HomeTargetPlayer(parsedId, online.getName().getString()));
+            }
+            Optional<PlayerData> saved = DataManager.getSavedPlayerData(server, parsedId);
+            if (saved.isPresent()) {
+                return Optional.of(new HomeTargetPlayer(parsedId, saved.get().getPlayerName()));
+            }
+            if (isKnownPlayerFile(server, parsedId)) {
+                return Optional.of(new HomeTargetPlayer(parsedId, parsedId.toString()));
+            }
+            return Optional.empty();
+        } catch (IllegalArgumentException ignored) {
+        }
+
+        Optional<HomeTargetPlayer> cached = findCachedHomeProfile(server, input);
+        if (cached.isPresent()) {
+            HomeTargetPlayer found = cached.get();
+            if (DataManager.getSavedPlayerData(server, found.id()).isPresent()
+                    || isKnownPlayerFile(server, found.id())) {
+                return Optional.of(found);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<HomeTargetPlayer> findCachedHomeProfile(MinecraftServer server, String input) {
+        //? if >=1.21.11 {
+        /*return server.services().nameToIdCache().get(input)
+                .map(profile -> new HomeTargetPlayer(profile.id(), profile.name()));
+        *///?} else {
+        var cache = server.getProfileCache();
+        return cache == null ? Optional.empty() : cache.get(input)
+                .map(profile -> new HomeTargetPlayer(profile.getId(), profile.getName()));
+        //?}
+    }
+
+    private static boolean isKnownPlayerFile(MinecraftServer server, UUID playerId) {
+        return Files.exists(server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(playerId + ".dat"));
+    }
+
+    private static int homeFor(CommandContext<CommandSourceStack> context, String playerInput, String requestedName) {
+        ServerPlayer caller = context.getSource().getPlayer();
+        if (caller == null) {
+            context.getSource().sendFailure(Component.literal("Only a player can use this command."));
+            return 0;
+        }
+        MinecraftServer server = context.getSource().getServer();
+        Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
+        if (resolved.isEmpty()) {
+            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            return 0;
+        }
+        HomeTargetPlayer target = resolved.get();
+        Optional<PlayerData> dataOpt = DataManager.getSavedPlayerData(server, target.id());
+        if (dataOpt.isEmpty() || dataOpt.get().getHomes().getDestinations().isEmpty()) {
+            context.getSource().sendFailure(Component.literal(target.name() + " has no homes set."));
+            return 0;
+        }
+
+        Map<String, TeleportTarget> homes = dataOpt.get().getHomes().getDestinations();
+        String resolvedName;
+        TeleportTarget destination;
+        if (requestedName != null) {
+            resolvedName = requestedName;
+            destination = homes.get(requestedName);
+            if (destination == null) {
+                context.getSource().sendFailure(Component.literal(
+                        target.name() + " has no home named '" + requestedName + "'."));
+                return 0;
+            }
+        } else if (homes.size() == 1) {
+            resolvedName = homes.keySet().iterator().next();
+            destination = homes.get(resolvedName);
+        } else {
+            resolvedName = "home";
+            destination = homes.get("home");
+            if (destination == null) {
+                context.getSource().sendFailure(Component.literal(
+                        target.name() + " has no default home set. Specify a home name."));
+                return 0;
+            }
+        }
+
+        teleportPlayer(destination, caller, true);
+        String finalName = resolvedName;
+        context.getSource().sendSuccess(
+                () -> Component.literal("Teleported to " + target.name() + "'s home '" + finalName + "'."), false);
+        return 1;
+    }
+
+    private static int setHomeFor(CommandContext<CommandSourceStack> context, String playerInput, String homeName) {
+        ServerPlayer caller = context.getSource().getPlayer();
+        if (caller == null) {
+            context.getSource().sendFailure(Component.literal("Only a player can use this command."));
+            return 0;
+        }
+        MinecraftServer server = context.getSource().getServer();
+        Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
+        if (resolved.isEmpty()) {
+            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            return 0;
+        }
+        HomeTargetPlayer target = resolved.get();
+        PlayerData data = DataManager.getSavedPlayerData(server, target.id())
+                .orElseGet(() -> new PlayerData(target.id(), target.name()));
+        data.addHome(homeName, caller);
+        if (!DataManager.savePlayerData(data)) {
+            context.getSource().sendFailure(Component.literal("Could not save home for " + target.name() + "."));
+            return 0;
+        }
+        context.getSource().sendSuccess(
+                () -> Component.literal("Set home '" + homeName + "' for " + target.name() + "."), true);
+        return 1;
+    }
+
+    private static int delHomeFor(CommandContext<CommandSourceStack> context, String playerInput, String requestedName) {
+        MinecraftServer server = context.getSource().getServer();
+        Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
+        if (resolved.isEmpty()) {
+            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            return 0;
+        }
+        HomeTargetPlayer target = resolved.get();
+        Optional<PlayerData> dataOpt = DataManager.getSavedPlayerData(server, target.id());
+        if (dataOpt.isEmpty() || dataOpt.get().getHomes().getDestinations().isEmpty()) {
+            context.getSource().sendFailure(Component.literal(target.name() + " has no homes set."));
+            return 0;
+        }
+        PlayerData data = dataOpt.get();
+        Map<String, TeleportTarget> homes = data.getHomes().getDestinations();
+
+        String removedName;
+        if (requestedName != null) {
+            if (!homes.containsKey(requestedName)) {
+                context.getSource().sendFailure(Component.literal(
+                        target.name() + " has no home named '" + requestedName + "'."));
+                return 0;
+            }
+            removedName = requestedName;
+        } else if (homes.size() == 1) {
+            removedName = homes.keySet().iterator().next();
+        } else {
+            context.getSource().sendFailure(Component.literal(
+                    "Please specify which home to delete: /delhomefor " + target.name() + " <home_name>"));
+            return 0;
+        }
+
+        data.removeHome(removedName);
+        if (!DataManager.savePlayerData(data)) {
+            context.getSource().sendFailure(Component.literal("Could not save home deletion for " + target.name() + "."));
+            return 0;
+        }
+        String finalName = removedName;
+        context.getSource().sendSuccess(
+                () -> Component.literal("Deleted home '" + finalName + "' for " + target.name() + "."), true);
+        return 1;
+    }
+
+    private static int listHomesFor(CommandContext<CommandSourceStack> context, String playerInput) {
+        MinecraftServer server = context.getSource().getServer();
+        Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
+        if (resolved.isEmpty()) {
+            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            return 0;
+        }
+        HomeTargetPlayer target = resolved.get();
+        Optional<PlayerData> dataOpt = DataManager.getSavedPlayerData(server, target.id());
+        if (dataOpt.isEmpty() || dataOpt.get().getHomes().getDestinations().isEmpty()) {
+            context.getSource().sendSuccess(
+                    () -> Component.literal(target.name() + " has no homes set."), false);
+            return 1;
+        }
+        List<String> names = new ArrayList<>(dataOpt.get().getHomes().getDestinations().keySet());
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        String summary = "Homes for " + target.name() + " (" + names.size() + "): " + String.join(", ", names);
+        context.getSource().sendSuccess(() -> Component.literal(summary), false);
+        return names.size();
     }
 
     private static int home(CommandContext<CommandSourceStack> context) {
