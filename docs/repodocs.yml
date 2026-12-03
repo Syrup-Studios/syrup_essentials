@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Syrup-Studios/RepoDocs/main/public/schemas/repodocs.schema.json
+schema: 1
+name: Syrup Essentials
+summary: Server essentials mod for Fabric, Forge, and NeoForge with homes, warps, TPA, kits, portable workstations, nicknames, and moderation tools.
+type: minecraft
+category: mod
+modId: syrup_essentials
+owners:
+  - Syrup-Studios
+gameVersions:
+  - "26.3"
+  - "26.2"
+  - "1.21.11"
+  - "1.21.1"
+  - "1.20.1"
+loaders:
+  - fabric
+  - forge
+  - neoforge
+tags:
+  - essentials
+  - server
+  - teleportation
+  - utilities
+  - moderation
+platforms:
+  primary: modrinth
+  modrinth:
+    id: 5ilOuE0e
+  curseforge:
+    id: "1477901"
+licenses:
+  project:
+    name: Responsive Source License (RSL) v1.0
+    url: https://github.com/Syrup-Studios/syrup-essentials/blob/main/LICENSE.md
+  documentation:
+    name: Responsive Source License (RSL) v1.0
+    url: https://github.com/Syrup-Studios/syrup-essentials/blob/main/LICENSE.md
+rootREADME: false
+defaultLocale: en
+footer:
+  - label: Issue Tracker
+    url: https://github.com/Syrup-Studios/syrup-essentials/issues

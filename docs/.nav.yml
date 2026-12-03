@@ -1,0 +1,10 @@
+nav:
+  - Overview: index.md
+  - Commands:
+      - Teleportation: commands/teleportation.md
+      - Kits: commands/kits.md
+      - Workstations and Inventory: commands/workstations-and-inventory.md
+      - Admin and Moderation: commands/admin-and-moderation.md
+      - Utilities and Social: commands/utilities-and-social.md
+  - Configuration: configuration.md
+  - Permissions: permissions.md
