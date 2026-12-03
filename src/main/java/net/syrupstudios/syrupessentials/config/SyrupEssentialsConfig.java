@@ -302,6 +302,17 @@ public final class SyrupEssentialsConfig {
             "autosave_interval", 180, 10, 86400,
             "Seconds between periodic writes of changed data.");
 
+    private static final ConfigSection KITS = SPEC.section(
+            "kits", "Controls item kits and starter kits via /kit and /give_me_kit.");
+    private static final ConfigValue<Boolean> KITS_ENABLED = KITS.bool(
+            "enabled", true, "Whether /kit and /give_me_kit are available.");
+    private static final ConfigValue<Boolean> KITS_DROP_EXCESS_ITEMS = KITS.bool(
+            "drop_excess_items", true,
+            "If true, kit items that do not fit in a player's inventory are dropped at their feet.");
+    private static final ConfigValue<Boolean> KITS_REQUIRE_PER_KIT_PERMISSION = KITS.bool(
+            "require_per_kit_permission", false,
+            "If true, /give_me_kit <name> requires the per-kit permission node syrup_essentials.give_me_kit.<name>.");
+
     private static final Values VALUES = new Values();
     private static volatile RegisteredConfig registered;
 
@@ -351,6 +362,7 @@ public final class SyrupEssentialsConfig {
         private static final Admin ADMIN_VALUES = new Admin();
         private static final Inventory INVENTORY_VALUES = new Inventory();
         private static final Abilities ABILITIES_VALUES = new Abilities();
+        private static final Kits KITS_VALUES = new Kits();
 
         public boolean registerAliasAsWellAsNamespace() {
             return REGISTER_ALIAS_AS_WELL_AS_NAMESPACE.get();
@@ -382,6 +394,10 @@ public final class SyrupEssentialsConfig {
 
         public Abilities abilities() {
             return ABILITIES_VALUES;
+        }
+
+        public Kits kits() {
+            return KITS_VALUES;
         }
     }
 
@@ -566,5 +582,11 @@ public final class SyrupEssentialsConfig {
         private Speed() { super(SPEED_ENABLED); }
         public int minBoostPercent() { return SPEED_MIN_BOOST_PERCENT.get(); }
         public int maxBoostPercent() { return SPEED_MAX_BOOST_PERCENT.get(); }
+    }
+
+    public static final class Kits extends Toggle {
+        private Kits() { super(KITS_ENABLED); }
+        public boolean dropExcessItems() { return KITS_DROP_EXCESS_ITEMS.get(); }
+        public boolean requirePerKitPermission() { return KITS_REQUIRE_PER_KIT_PERMISSION.get(); }
     }
 }

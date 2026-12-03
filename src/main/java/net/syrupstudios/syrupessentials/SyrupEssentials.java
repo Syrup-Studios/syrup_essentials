@@ -8,6 +8,7 @@ import net.syrupstudios.syruplibrary.teleport.SyrupTeleports;
 import net.syrupstudios.syrupessentials.commands.AdminCommands;
 import net.syrupstudios.syrupessentials.commands.ConfigCommands;
 import net.syrupstudios.syrupessentials.commands.InventoryCommands;
+import net.syrupstudios.syrupessentials.commands.KitCommands;
 import net.syrupstudios.syrupessentials.commands.MiscellaneousCommands;
 import net.syrupstudios.syrupessentials.commands.MuteCommands;
 import net.syrupstudios.syrupessentials.commands.OfflineTeleportCommands;
@@ -16,6 +17,7 @@ import net.syrupstudios.syrupessentials.commands.TeleportCommands;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.util.DataManager;
+import net.syrupstudios.syrupessentials.util.KitManager;
 import net.syrupstudios.syrupessentials.util.MuteManager;
 import net.syrupstudios.syrupessentials.util.TeleportManager;
 import org.slf4j.Logger;
@@ -66,12 +68,17 @@ public final class SyrupEssentials {
 				SyrupEssentialsConfig.get().registerToNamespace(),
 				SyrupEssentialsConfig.get().registerAliasAsWellAsNamespace(),
 				MuteCommands::register);
+		SyrupCommands.register(MOD_ID, "syrupessentials",
+				SyrupEssentialsConfig.get().registerToNamespace(),
+				SyrupEssentialsConfig.get().registerAliasAsWellAsNamespace(),
+				KitCommands::register);
 	}
 
 	public static void serverStarted(MinecraftServer server) {
 		dataManager = new DataManager(server);
 		teleportManager = new TeleportManager();
 		createWorld(server);
+		KitManager.load(server);
 	}
 
 	public static void saveDeathLocation(ServerPlayer player) {
@@ -87,6 +94,7 @@ public final class SyrupEssentials {
 			dataManager.loadPlayer(player);
 			MuteManager.onPlayerJoin(player);
 			OfflineTeleportCommands.onPlayerJoin(player);
+			KitManager.grantAutoKitsOnJoin(player);
 			PlayerAbilityCommands.applySavedAbilities(player, DataManager.getOrCreatePlayer(player).orElseThrow());
 			((net.minecraft.server.level.ServerLevel) player.level()).getServer().getPlayerList().broadcastAll(new net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket(
 					net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket.Action.UPDATE_DISPLAY_NAME,
@@ -106,6 +114,11 @@ public final class SyrupEssentials {
 	}
 
 	public static void playerLeave(ServerPlayer player) {
+		MinecraftServer server = ((net.minecraft.server.level.ServerLevel) player.level()).getServer();
+		if (!server.isSameThread()) {
+			server.execute(() -> playerLeave(player));
+			return;
+		}
 		TeleportManager.cancelWarmup(player.getUUID());
 		try {
 			PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
@@ -131,6 +144,7 @@ public final class SyrupEssentials {
 		dataManager.savePlayers(server);
 		dataManager.flush();
 		teleportManager.flush();
+		KitManager.flush();
 		MiscellaneousCommands.clearAllStatuses();
 	}
 }
