@@ -47,7 +47,13 @@ public final class SyrupEssentialsConfig {
     private static final ConfigValue<Boolean> NICKNAME_ENABLED = MISCELLANEOUS.bool(
             "nickname_enabled", true, "Whether /nickname is available.");
     private static final ConfigValue<Integer> NICKNAME_MAX_LENGTH = MISCELLANEOUS.integer(
-            "nickname_max_length", 32, 1, 128, "Maximum character length allowed for player nicknames.");
+            "nickname_max_length", 32, 1, 128, "Maximum visible character length allowed for player nicknames.");
+    private static final ConfigValue<Boolean> NICKNAME_ALLOW_FORMATTING = MISCELLANEOUS.bool(
+            "nickname_allow_formatting", true,
+            "Whether /nickname, /nick, and /nicknamefor parse & color, &#RRGGBB hex, and style codes.");
+    private static final ConfigValue<Boolean> NICKNAME_ALLOW_OBFUSCATED = MISCELLANEOUS.bool(
+            "nickname_allow_obfuscated", false,
+            "Whether &k obfuscated formatting is allowed in nicknames when formatting is enabled.");
     private static final ConfigValue<Boolean> NICKNAMEFOR_ENABLED = MISCELLANEOUS.bool(
             "nicknamefor_enabled", true, "Whether /nicknamefor is available.");
     private static final ConfigValue<Boolean> HAT_ENABLED = MISCELLANEOUS.bool(
@@ -485,6 +491,8 @@ public final class SyrupEssentialsConfig {
         public boolean leaderboardEnabled() { return LEADERBOARD_ENABLED.get(); }
         public boolean nicknameEnabled() { return NICKNAME_ENABLED.get(); }
         public int nicknameMaxLength() { return NICKNAME_MAX_LENGTH.get(); }
+        public boolean nicknameAllowFormatting() { return NICKNAME_ALLOW_FORMATTING.get(); }
+        public boolean nicknameAllowObfuscated() { return NICKNAME_ALLOW_OBFUSCATED.get(); }
         public boolean nicknameforEnabled() { return NICKNAMEFOR_ENABLED.get(); }
         public boolean hatEnabled() { return HAT_ENABLED.get(); }
         public boolean recordingEnabled() { return RECORDING_ENABLED.get(); }

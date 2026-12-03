@@ -25,7 +25,7 @@ public abstract class ServerPlayerNicknameMixin {
 
         PlayerData data = DataManager.getOrCreatePlayer(player).orElse(null);
         if (data != null && data.getNickname() != null && !data.getNickname().isBlank()) {
-            tabName = Component.literal(data.getNickname()).withStyle(tabName.getStyle());
+            tabName = MiscellaneousCommands.formatNickname(data.getNickname(), tabName.getStyle());
         }
         callback.setReturnValue(MiscellaneousCommands.decoratePlayerName(player.getUUID(), tabName));
     }

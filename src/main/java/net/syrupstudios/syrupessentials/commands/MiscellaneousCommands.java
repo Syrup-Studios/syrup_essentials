@@ -7,6 +7,9 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.ServerStatsCounter;
@@ -83,6 +86,7 @@ public final class MiscellaneousCommands {
                 source -> SyrupEssentialsConfig.get().miscellaneous().hatEnabled(),
                 command -> command.executes(MiscellaneousCommands::swapHat));
         registerNickname(registrar, "nickname");
+        registerNickname(registrar, "nick");
         registrar.command("nicknamefor", SyrupCommands.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().miscellaneous().nicknameforEnabled(),
                 command -> command
@@ -173,12 +177,39 @@ public final class MiscellaneousCommands {
 
     private static int setNickname(CommandContext<CommandSourceStack> context, ServerPlayer player, String nickname) {
         String cleanedNickname = nickname.trim();
-        int maxLength = SyrupEssentialsConfig.get().miscellaneous().nicknameMaxLength();
-        if (cleanedNickname.length() > maxLength) {
-            context.getSource().sendFailure(Component.translatableWithFallback(
-                    "syrup_essentials.nickname.too_long",
-                    "Nickname is too long (maximum %s characters).", maxLength));
-            return 0;
+        SyrupEssentialsConfig.Miscellaneous misc = SyrupEssentialsConfig.get().miscellaneous();
+        int maxLength = misc.nicknameMaxLength();
+        if (!cleanedNickname.isEmpty()) {
+            if (misc.nicknameAllowFormatting()) {
+                if (!misc.nicknameAllowObfuscated() && containsObfuscatedCode(cleanedNickname)) {
+                    context.getSource().sendFailure(Component.literal(
+                            "Obfuscated (&k) formatting is not allowed in nicknames."));
+                    return 0;
+                }
+                int rawLimit = Math.max(maxLength * 8, 256);
+                if (cleanedNickname.length() > rawLimit) {
+                    context.getSource().sendFailure(Component.translatableWithFallback(
+                            "syrup_essentials.nickname.too_long",
+                            "Nickname is too long (maximum %s characters).", maxLength));
+                    return 0;
+                }
+                String visible = formatNickname(cleanedNickname, Style.EMPTY).getString();
+                if (visible.isBlank()) {
+                    context.getSource().sendFailure(Component.literal("Nickname cannot be empty."));
+                    return 0;
+                }
+                if (visible.length() > maxLength) {
+                    context.getSource().sendFailure(Component.translatableWithFallback(
+                            "syrup_essentials.nickname.too_long",
+                            "Nickname is too long (maximum %s characters).", maxLength));
+                    return 0;
+                }
+            } else if (cleanedNickname.length() > maxLength) {
+                context.getSource().sendFailure(Component.translatableWithFallback(
+                        "syrup_essentials.nickname.too_long",
+                        "Nickname is too long (maximum %s characters).", maxLength));
+                return 0;
+            }
         }
 
         PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
@@ -190,9 +221,97 @@ public final class MiscellaneousCommands {
         Component message = cleanedNickname.isBlank()
                 ? Component.translatableWithFallback("syrup_essentials.nickname.reset", "Nickname reset.")
                 : Component.translatableWithFallback("syrup_essentials.nickname.changed",
-                        "Nickname changed to '%s'.", cleanedNickname);
+                        "Nickname changed to '%s'.", formatNickname(cleanedNickname, Style.EMPTY));
         context.getSource().sendSuccess(() -> message, false);
         return 1;
+    }
+
+    /** Parses {@code &} color/style codes and {@code &#RRGGBB} hex colors into a styled nickname component. */
+    public static MutableComponent formatNickname(String rawNickname, Style baseStyle) {
+        Style safeBase = baseStyle == null ? Style.EMPTY : baseStyle;
+        if (rawNickname == null || rawNickname.isEmpty()) {
+            return Component.empty().withStyle(safeBase);
+        }
+        SyrupEssentialsConfig.Miscellaneous misc = SyrupEssentialsConfig.get().miscellaneous();
+        if (!misc.nicknameAllowFormatting()) {
+            return Component.literal(rawNickname).withStyle(safeBase);
+        }
+        boolean allowObfuscated = misc.nicknameAllowObfuscated();
+        MutableComponent root = Component.empty();
+        Style currentStyle = safeBase;
+        StringBuilder segment = new StringBuilder();
+        int len = rawNickname.length();
+
+        for (int i = 0; i < len; i++) {
+            char c = rawNickname.charAt(i);
+            if (c == '&' && i + 1 < len) {
+                char next = rawNickname.charAt(i + 1);
+                if (next == '&') {
+                    segment.append('&');
+                    i++;
+                    continue;
+                }
+                if (next == '#' && i + 7 < len) {
+                    int rgb = parseHexRgb(rawNickname, i + 2);
+                    if (rgb >= 0) {
+                        if (!segment.isEmpty()) {
+                            root.append(Component.literal(segment.toString()).withStyle(currentStyle));
+                            segment.setLength(0);
+                        }
+                        currentStyle = safeBase.withColor(TextColor.fromRgb(rgb));
+                        i += 7;
+                        continue;
+                    }
+                }
+                ChatFormatting fmt = ChatFormatting.getByCode(Character.toLowerCase(next));
+                if (fmt != null && (fmt != ChatFormatting.OBFUSCATED || allowObfuscated)) {
+                    if (!segment.isEmpty()) {
+                        root.append(Component.literal(segment.toString()).withStyle(currentStyle));
+                        segment.setLength(0);
+                    }
+                    currentStyle = fmt == ChatFormatting.RESET
+                            ? safeBase
+                            : currentStyle.applyLegacyFormat(fmt);
+                    i++;
+                    continue;
+                }
+            }
+            segment.append(c);
+        }
+
+        if (!segment.isEmpty()) {
+            root.append(Component.literal(segment.toString()).withStyle(currentStyle));
+        }
+        return root;
+    }
+
+    private static boolean containsObfuscatedCode(String rawNickname) {
+        int len = rawNickname.length();
+        for (int i = 0; i < len - 1; i++) {
+            if (rawNickname.charAt(i) == '&') {
+                char next = rawNickname.charAt(i + 1);
+                if (next == '&') {
+                    i++;
+                    continue;
+                }
+                if (next == 'k' || next == 'K') {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static int parseHexRgb(String text, int start) {
+        int value = 0;
+        for (int i = start; i < start + 6; i++) {
+            int digit = Character.digit(text.charAt(i), 16);
+            if (digit < 0) {
+                return -1;
+            }
+            value = (value << 4) | digit;
+        }
+        return value;
     }
 
     private static int toggleStatus(CommandContext<CommandSourceStack> context, boolean recording) {
@@ -332,7 +451,7 @@ public final class MiscellaneousCommands {
                         : online.getDisplayName().getString();
                 PlayerData saved = DataManager.getSavedPlayerData(server, playerId).orElse(null);
                 if (saved != null && saved.getNickname() != null && !saved.getNickname().isBlank()) {
-                    name = saved.getNickname();
+                    name = formatNickname(saved.getNickname(), Style.EMPTY).getString();
                 } else if (saved != null) {
                     name = saved.getPlayerName();
                 }

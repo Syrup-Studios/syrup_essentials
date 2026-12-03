@@ -22,7 +22,7 @@ public abstract class PlayerNicknameMixin {
         PlayerData data = DataManager.getOrCreatePlayer(player).orElse(null);
         Component name = callback.getReturnValue();
         if (data != null && data.getNickname() != null && !data.getNickname().isBlank()) {
-            name = Component.literal(data.getNickname()).withStyle(name.getStyle());
+            name = MiscellaneousCommands.formatNickname(data.getNickname(), name.getStyle());
         }
         callback.setReturnValue(MiscellaneousCommands.decoratePlayerName(player.getUUID(), name));
     }
