@@ -268,6 +268,14 @@ public final class SyrupEssentialsConfig {
             "grindstone", "Controls opening a virtual grindstone menu.");
     private static final ConfigValue<Boolean> GRINDSTONE_ENABLED = GRINDSTONE.bool(
             "enabled", true, "Whether /grindstone is available.");
+    private static final ConfigSection LOOM = INVENTORY.section(
+            "loom", "Controls opening a virtual loom menu.");
+    private static final ConfigValue<Boolean> LOOM_ENABLED = LOOM.bool(
+            "enabled", true, "Whether /loom is available.");
+    private static final ConfigSection CARTOGRAPHY = INVENTORY.section(
+            "cartography", "Controls opening a virtual cartography table menu.");
+    private static final ConfigValue<Boolean> CARTOGRAPHY_ENABLED = CARTOGRAPHY.bool(
+            "enabled", true, "Whether /cartography is available.");
     private static final ConfigSection ENDERCHEST = INVENTORY.section(
             "enderchest", "Controls opening personal or another player's ender chest.");
     private static final ConfigValue<Boolean> ENDERCHEST_ENABLED = ENDERCHEST.bool(
@@ -556,6 +564,8 @@ public final class SyrupEssentialsConfig {
         private static final Toggle SMITHING_VALUES = new Toggle(SMITHING_ENABLED);
         private static final Toggle STONECUTTER_VALUES = new Toggle(STONECUTTER_ENABLED);
         private static final Toggle GRINDSTONE_VALUES = new Toggle(GRINDSTONE_ENABLED);
+        private static final Toggle LOOM_VALUES = new Toggle(LOOM_ENABLED);
+        private static final Toggle CARTOGRAPHY_VALUES = new Toggle(CARTOGRAPHY_ENABLED);
         private static final Toggle ENDERCHEST_VALUES = new Toggle(ENDERCHEST_ENABLED);
         private static final Toggle TRASHCAN_VALUES = new Toggle(TRASHCAN_ENABLED);
 
@@ -564,6 +574,8 @@ public final class SyrupEssentialsConfig {
         public Toggle smithing() { return SMITHING_VALUES; }
         public Toggle stonecutter() { return STONECUTTER_VALUES; }
         public Toggle grindstone() { return GRINDSTONE_VALUES; }
+        public Toggle loom() { return LOOM_VALUES; }
+        public Toggle cartography() { return CARTOGRAPHY_VALUES; }
         public Toggle enderchest() { return ENDERCHEST_VALUES; }
         public Toggle trashcan() { return TRASHCAN_VALUES; }
     }

@@ -11,9 +11,11 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
@@ -42,6 +44,12 @@ public final class InventoryCommands {
         registrar.command("grindstone", SyrupCommands.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().inventory().grindstone().enabled(),
                 command -> command.executes(context -> open(context, "grindstone")));
+        registrar.command("loom", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().inventory().loom().enabled(),
+                command -> command.executes(context -> open(context, "loom")));
+        registrar.command("cartography", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().inventory().cartography().enabled(),
+                command -> command.executes(context -> open(context, "cartography")));
         registrar.command("enderchest", SyrupCommands.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().inventory().enderchest().enabled(),
                 command -> command
@@ -56,7 +64,10 @@ public final class InventoryCommands {
     private static int open(CommandContext<CommandSourceStack> context, String type) {
         ServerPlayer player = context.getSource().getPlayer();
         if (player == null) return playerOnly(context);
-        Component title = Component.literal(type.substring(0, 1).toUpperCase() + type.substring(1));
+        Component title = switch (type) {
+            case "cartography" -> Component.literal("Cartography Table");
+            default -> Component.literal(type.substring(0, 1).toUpperCase() + type.substring(1));
+        };
         ContainerLevelAccess access = ContainerLevelAccess.create(player.level(),
                 "anvil".equals(type) ? new BlockPos(player.getBlockX(), 2047, player.getBlockZ()) : player.blockPosition());
         player.openMenu(new SimpleMenuProvider((id, inventory, user) -> switch (type) {
@@ -64,6 +75,8 @@ public final class InventoryCommands {
             case "anvil" -> new VirtualAnvilMenu(id, inventory, access);
             case "smithing" -> new VirtualSmithingMenu(id, inventory, access);
             case "grindstone" -> new VirtualGrindstoneMenu(id, inventory, access);
+            case "loom" -> new VirtualLoomMenu(id, inventory, access);
+            case "cartography" -> new VirtualCartographyTableMenu(id, inventory, access);
             default -> new VirtualStonecutterMenu(id, inventory, access);
         }, title));
         return 1;
@@ -231,6 +244,20 @@ public final class InventoryCommands {
 
     private static final class VirtualGrindstoneMenu extends GrindstoneMenu {
         private VirtualGrindstoneMenu(int id, net.minecraft.world.entity.player.Inventory inventory, ContainerLevelAccess access) {
+            super(id, inventory, access);
+        }
+        @Override public boolean stillValid(Player player) { return true; }
+    }
+
+    private static final class VirtualLoomMenu extends LoomMenu {
+        private VirtualLoomMenu(int id, net.minecraft.world.entity.player.Inventory inventory, ContainerLevelAccess access) {
+            super(id, inventory, access);
+        }
+        @Override public boolean stillValid(Player player) { return true; }
+    }
+
+    private static final class VirtualCartographyTableMenu extends CartographyTableMenu {
+        private VirtualCartographyTableMenu(int id, net.minecraft.world.entity.player.Inventory inventory, ContainerLevelAccess access) {
             super(id, inventory, access);
         }
         @Override public boolean stillValid(Player player) { return true; }
