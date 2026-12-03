@@ -13,12 +13,12 @@ This repository builds ten Fabric, Forge, and NeoForge targets.
 ./gradlew buildAndCollect
 ```
 
-The active target is `1.20.1-fabric`, selected in `stonecutter.gradle.kts`. Target-specific settings are in `stonecutter.properties.yaml`. Collected jars are written to `build/libs/0.5.0/`.
+The active target is `1.20.1-fabric`, selected in `stonecutter.gradle.kts`. Target-specific settings are in `stonecutter.properties.yaml`. Collected jars are written to `build/libs/0.6.0/`.
 
 Gradle downloads the Java 17, 21, or 25 toolchain for the selected target.
 
 ## Command permissions
 
-Each command uses `syrup_essentials.command.<command>`. User commands default to all players. `setwarp`, `teleport_last`, `delwarp`, `tpx`, `tp_offline`, `jump`, `invsee`, `open`, `enderchest`, `heal`, `feed`, `extinguish`, `mute`, `unmute`, `mutelist`, `nicknamefor`, `fly`, `god`, `speed`, and `reload` default to game masters. On Fabric 26.2+, the node is represented as `syrup_essentials:command.<command>`; Forge, NeoForge, and older Fabric use `syrup_essentials.command.<command>`.
+Each command uses `syrup_essentials.command.<command>`. User commands default to all players. `setwarp`, `teleport_last`, `delwarp`, `tpx`, `tp_offline`, `jump`, `invsee`, `crafting`, `anvil`, `smithing`, `stonecutter`, `grindstone`, `enderchest`, `heal`, `feed`, `extinguish`, `mute`, `unmute`, `mutelist`, `near`, `nicknamefor`, `fly`, `god`, `speed`, and `reload` default to game masters. On Fabric 26.2+, the node is represented as `syrup_essentials:command.<command>`; Forge, NeoForge, and older Fabric use `syrup_essentials.command.<command>`.
 
 `/leaderboard` lists available statistics. Select `deaths`, `time_played`, `deaths_per_hour`, `player_kills`, `mob_kills`, `damage_dealt`, `jumps`, `distance_walked`, or `time_since_death` to display the top 20 players. Offline player statistics are read from the world's `stats` directory. `/nickname [name]` sets or clears your display name. Nicknames are saved with player data and default to a 32-character limit. All commands can be toggled in `syrup_essentials.json5`.

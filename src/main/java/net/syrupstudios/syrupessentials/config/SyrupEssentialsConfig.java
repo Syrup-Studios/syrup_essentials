@@ -58,6 +58,16 @@ public final class SyrupEssentialsConfig {
             "streaming_enabled", true, "Whether /streaming is available.");
     private static final ConfigValue<Boolean> KICKME_ENABLED = MISCELLANEOUS.bool(
             "kickme_enabled", true, "Whether /kickme is available.");
+    private static final ConfigSection NEAR = MISCELLANEOUS.section(
+            "near", "Controls listing nearby players via /near.");
+    private static final ConfigValue<Boolean> NEAR_ENABLED = NEAR.bool(
+            "enabled", true, "Whether /near is available.");
+    private static final ConfigValue<Integer> NEAR_DEFAULT_RADIUS = NEAR.integer(
+            "default_radius", 200, 1, 100000,
+            "Default search radius in blocks when /near is run without a radius.");
+    private static final ConfigValue<Integer> NEAR_MAX_RADIUS = NEAR.integer(
+            "max_radius", 1000, 1, 100000,
+            "Maximum search radius in blocks allowed for /near.");
     private static final ConfigSection BACK = TELEPORTATION.section(
             "back", "Controls the location history used by /back.");
     private static final ConfigValue<Boolean> BACK_ENABLED = BACK.bool(
@@ -226,18 +236,26 @@ public final class SyrupEssentialsConfig {
 
     private static final ConfigSection INVENTORY = SPEC.section(
             "inventory", "Portable container and workstation menu commands.");
-    private static final ConfigSection OPEN = INVENTORY.section(
-            "open", "Controls opening virtual workstation menus.");
-    private static final ConfigValue<Boolean> OPEN_ENABLED = OPEN.bool(
-            "enabled", true, "Whether /open is available.");
-    private static final ConfigValue<Boolean> OPEN_CRAFTING_ENABLED = OPEN.bool(
-            "crafting_enabled", true, "Whether /open crafting is available.");
-    private static final ConfigValue<Boolean> OPEN_ANVIL_ENABLED = OPEN.bool(
-            "anvil_enabled", true, "Whether /open anvil is available.");
-    private static final ConfigValue<Boolean> OPEN_SMITHING_ENABLED = OPEN.bool(
-            "smithing_enabled", true, "Whether /open smithing is available.");
-    private static final ConfigValue<Boolean> OPEN_STONECUTTER_ENABLED = OPEN.bool(
-            "stonecutter_enabled", true, "Whether /open stonecutter is available.");
+    private static final ConfigSection CRAFTING = INVENTORY.section(
+            "crafting", "Controls opening a virtual crafting table menu.");
+    private static final ConfigValue<Boolean> CRAFTING_ENABLED = CRAFTING.bool(
+            "enabled", true, "Whether /crafting is available.");
+    private static final ConfigSection ANVIL = INVENTORY.section(
+            "anvil", "Controls opening a virtual anvil menu.");
+    private static final ConfigValue<Boolean> ANVIL_ENABLED = ANVIL.bool(
+            "enabled", true, "Whether /anvil is available.");
+    private static final ConfigSection SMITHING = INVENTORY.section(
+            "smithing", "Controls opening a virtual smithing table menu.");
+    private static final ConfigValue<Boolean> SMITHING_ENABLED = SMITHING.bool(
+            "enabled", true, "Whether /smithing is available.");
+    private static final ConfigSection STONECUTTER = INVENTORY.section(
+            "stonecutter", "Controls opening a virtual stonecutter menu.");
+    private static final ConfigValue<Boolean> STONECUTTER_ENABLED = STONECUTTER.bool(
+            "enabled", true, "Whether /stonecutter is available.");
+    private static final ConfigSection GRINDSTONE = INVENTORY.section(
+            "grindstone", "Controls opening a virtual grindstone menu.");
+    private static final ConfigValue<Boolean> GRINDSTONE_ENABLED = GRINDSTONE.bool(
+            "enabled", true, "Whether /grindstone is available.");
     private static final ConfigSection ENDERCHEST = INVENTORY.section(
             "enderchest", "Controls opening personal or another player's ender chest.");
     private static final ConfigValue<Boolean> ENDERCHEST_ENABLED = ENDERCHEST.bool(
@@ -462,6 +480,8 @@ public final class SyrupEssentialsConfig {
     }
 
     public static final class Miscellaneous {
+        private static final Near NEAR_VALUES = new Near();
+
         public boolean leaderboardEnabled() { return LEADERBOARD_ENABLED.get(); }
         public boolean nicknameEnabled() { return NICKNAME_ENABLED.get(); }
         public int nicknameMaxLength() { return NICKNAME_MAX_LENGTH.get(); }
@@ -470,6 +490,13 @@ public final class SyrupEssentialsConfig {
         public boolean recordingEnabled() { return RECORDING_ENABLED.get(); }
         public boolean streamingEnabled() { return STREAMING_ENABLED.get(); }
         public boolean kickmeEnabled() { return KICKME_ENABLED.get(); }
+        public Near near() { return NEAR_VALUES; }
+    }
+
+    public static final class Near extends Toggle {
+        private Near() { super(NEAR_ENABLED); }
+        public int defaultRadius() { return NEAR_DEFAULT_RADIUS.get(); }
+        public int maxRadius() { return NEAR_MAX_RADIUS.get(); }
     }
 
     public static final class Admin {
@@ -492,21 +519,21 @@ public final class SyrupEssentialsConfig {
     }
 
     public static final class Inventory {
-        private static final Open OPEN_VALUES = new Open();
+        private static final Toggle CRAFTING_VALUES = new Toggle(CRAFTING_ENABLED);
+        private static final Toggle ANVIL_VALUES = new Toggle(ANVIL_ENABLED);
+        private static final Toggle SMITHING_VALUES = new Toggle(SMITHING_ENABLED);
+        private static final Toggle STONECUTTER_VALUES = new Toggle(STONECUTTER_ENABLED);
+        private static final Toggle GRINDSTONE_VALUES = new Toggle(GRINDSTONE_ENABLED);
         private static final Toggle ENDERCHEST_VALUES = new Toggle(ENDERCHEST_ENABLED);
         private static final Toggle TRASHCAN_VALUES = new Toggle(TRASHCAN_ENABLED);
 
-        public Open open() { return OPEN_VALUES; }
+        public Toggle crafting() { return CRAFTING_VALUES; }
+        public Toggle anvil() { return ANVIL_VALUES; }
+        public Toggle smithing() { return SMITHING_VALUES; }
+        public Toggle stonecutter() { return STONECUTTER_VALUES; }
+        public Toggle grindstone() { return GRINDSTONE_VALUES; }
         public Toggle enderchest() { return ENDERCHEST_VALUES; }
         public Toggle trashcan() { return TRASHCAN_VALUES; }
-    }
-
-    public static final class Open extends Toggle {
-        private Open() { super(OPEN_ENABLED); }
-        public boolean craftingEnabled() { return OPEN_CRAFTING_ENABLED.get(); }
-        public boolean anvilEnabled() { return OPEN_ANVIL_ENABLED.get(); }
-        public boolean smithingEnabled() { return OPEN_SMITHING_ENABLED.get(); }
-        public boolean stonecutterEnabled() { return OPEN_STONECUTTER_ENABLED.get(); }
     }
 
     public static final class Abilities {

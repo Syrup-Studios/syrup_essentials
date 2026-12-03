@@ -1,6 +1,5 @@
 package net.syrupstudios.syrupessentials.commands;
 
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -14,6 +13,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
@@ -23,24 +23,25 @@ import net.minecraft.core.BlockPos;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 
-import java.util.function.BooleanSupplier;
-
 public final class InventoryCommands {
     private InventoryCommands() { }
 
     public static void register(SyrupCommands.Registrar registrar) {
-        registrar.command("open", SyrupCommands.Access.GAME_MASTERS,
-                source -> SyrupEssentialsConfig.get().inventory().open().enabled(),
-                command -> {
-                    registerOpenType(command, "crafting",
-                            () -> SyrupEssentialsConfig.get().inventory().open().craftingEnabled());
-                    registerOpenType(command, "anvil",
-                            () -> SyrupEssentialsConfig.get().inventory().open().anvilEnabled());
-                    registerOpenType(command, "smithing",
-                            () -> SyrupEssentialsConfig.get().inventory().open().smithingEnabled());
-                    registerOpenType(command, "stonecutter",
-                            () -> SyrupEssentialsConfig.get().inventory().open().stonecutterEnabled());
-                });
+        registrar.command("crafting", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().inventory().crafting().enabled(),
+                command -> command.executes(context -> open(context, "crafting")));
+        registrar.command("anvil", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().inventory().anvil().enabled(),
+                command -> command.executes(context -> open(context, "anvil")));
+        registrar.command("smithing", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().inventory().smithing().enabled(),
+                command -> command.executes(context -> open(context, "smithing")));
+        registrar.command("stonecutter", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().inventory().stonecutter().enabled(),
+                command -> command.executes(context -> open(context, "stonecutter")));
+        registrar.command("grindstone", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().inventory().grindstone().enabled(),
+                command -> command.executes(context -> open(context, "grindstone")));
         registrar.command("enderchest", SyrupCommands.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().inventory().enderchest().enabled(),
                 command -> command
@@ -50,13 +51,6 @@ public final class InventoryCommands {
         registrar.command("trashcan", SyrupCommands.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().inventory().trashcan().enabled(),
                 command -> command.executes(InventoryCommands::openTrashcan));
-    }
-
-    private static void registerOpenType(
-            LiteralArgumentBuilder<CommandSourceStack> command, String type, BooleanSupplier enabled) {
-        command.then(Commands.literal(type)
-                .requires(source -> enabled.getAsBoolean())
-                .executes(context -> open(context, type)));
     }
 
     private static int open(CommandContext<CommandSourceStack> context, String type) {
@@ -69,6 +63,7 @@ public final class InventoryCommands {
             case "crafting" -> new VirtualCraftingMenu(id, inventory, access);
             case "anvil" -> new VirtualAnvilMenu(id, inventory, access);
             case "smithing" -> new VirtualSmithingMenu(id, inventory, access);
+            case "grindstone" -> new VirtualGrindstoneMenu(id, inventory, access);
             default -> new VirtualStonecutterMenu(id, inventory, access);
         }, title));
         return 1;
@@ -229,6 +224,13 @@ public final class InventoryCommands {
 
     private static final class VirtualStonecutterMenu extends StonecutterMenu {
         private VirtualStonecutterMenu(int id, net.minecraft.world.entity.player.Inventory inventory, ContainerLevelAccess access) {
+            super(id, inventory, access);
+        }
+        @Override public boolean stillValid(Player player) { return true; }
+    }
+
+    private static final class VirtualGrindstoneMenu extends GrindstoneMenu {
+        private VirtualGrindstoneMenu(int id, net.minecraft.world.entity.player.Inventory inventory, ContainerLevelAccess access) {
             super(id, inventory, access);
         }
         @Override public boolean stillValid(Player player) { return true; }

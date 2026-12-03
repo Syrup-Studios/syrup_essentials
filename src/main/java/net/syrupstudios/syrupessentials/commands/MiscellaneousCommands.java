@@ -1,11 +1,13 @@
 package net.syrupstudios.syrupessentials.commands;
 
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.ServerStatsCounter;
 import net.minecraft.stats.Stats;
@@ -20,10 +22,12 @@ import net.minecraft.world.item.ItemStack;
 *///?}
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
 import net.syrupstudios.syruplibrary.command.SyrupCommands;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.util.DataManager;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.text.DecimalFormat;
@@ -37,6 +41,7 @@ import java.nio.file.Path;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.ToDoubleFunction;
+import java.util.stream.Collectors;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
 
@@ -97,6 +102,13 @@ public final class MiscellaneousCommands {
         registrar.command("kickme", SyrupCommands.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().miscellaneous().kickmeEnabled(),
                 command -> command.executes(MiscellaneousCommands::kickMe));
+        registrar.command("near", SyrupCommands.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().miscellaneous().near().enabled(),
+                command -> command
+                        .executes(context -> showNearbyPlayers(context, null))
+                        .then(Commands.argument("radius", IntegerArgumentType.integer(1))
+                                .executes(context -> showNearbyPlayers(
+                                        context, IntegerArgumentType.getInteger(context, "radius")))));
     }
 
     private static int swapHat(CommandContext<CommandSourceStack> context) {
@@ -235,6 +247,55 @@ public final class MiscellaneousCommands {
     public static void clearAllStatuses() {
         RECORDING_PLAYERS.clear();
         STREAMING_PLAYERS.clear();
+    }
+
+    private record NearbyPlayer(String displayName, double distanceSq) {
+    }
+
+    private static int showNearbyPlayers(CommandContext<CommandSourceStack> context, @Nullable Integer requestedRadius) {
+        SyrupEssentialsConfig.Near nearConfig = SyrupEssentialsConfig.get().miscellaneous().near();
+        int maxRadius = nearConfig.maxRadius();
+        if (requestedRadius != null && requestedRadius > maxRadius) {
+            context.getSource().sendFailure(Component.literal(
+                    "Radius cannot exceed " + maxRadius + " blocks."));
+            return 0;
+        }
+        int radius = requestedRadius != null ? requestedRadius : Math.min(nearConfig.defaultRadius(), maxRadius);
+        double maxDistSq = (double) radius * (double) radius;
+
+        ServerPlayer caller = context.getSource().getPlayer();
+        ServerLevel level = context.getSource().getLevel();
+        Vec3 origin = context.getSource().getPosition();
+        boolean includeSpectators = caller == null || caller.isSpectator();
+
+        List<NearbyPlayer> nearby = new ArrayList<>();
+        for (ServerPlayer candidate : level.players()) {
+            if (caller != null && candidate.getUUID().equals(caller.getUUID())) {
+                continue;
+            }
+            if (!includeSpectators && candidate.isSpectator()) {
+                continue;
+            }
+            double distSq = candidate.position().distanceToSqr(origin);
+            if (distSq <= maxDistSq) {
+                nearby.add(new NearbyPlayer(candidate.getDisplayName().getString(), distSq));
+            }
+        }
+
+        if (nearby.isEmpty()) {
+            context.getSource().sendSuccess(
+                    () -> Component.literal("No players found within " + radius + " blocks."), false);
+            return 1;
+        }
+
+        nearby.sort(Comparator.comparingDouble(NearbyPlayer::distanceSq)
+                .thenComparing(NearbyPlayer::displayName, String.CASE_INSENSITIVE_ORDER));
+        String list = nearby.stream()
+                .map(entry -> entry.displayName() + " (" + Math.round(Math.sqrt(entry.distanceSq())) + "m)")
+                .collect(Collectors.joining(", "));
+        String summary = "Nearby players within " + radius + " blocks (" + nearby.size() + "): " + list;
+        context.getSource().sendSuccess(() -> Component.literal(summary), false);
+        return nearby.size();
     }
 
     private static int kickMe(CommandContext<CommandSourceStack> context) {
