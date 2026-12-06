@@ -1,7 +1,6 @@
 modLoader="javafml"
-loaderVersion="[${forge},)"
+loaderVersion="[1,)"
 license="${license}"
-mixinConfigs="syrup-essentials.mixins.json"
 
 [[mods]]
 modId="${modId}"
@@ -13,7 +12,7 @@ description='''${modDescription}'''
 [[dependencies.${modId}]]
 modId="minecraft"
 mandatory=true
-versionRange="${mc}"
+versionRange="[1.20.1,)"
 ordering="NONE"
 side="BOTH"
 

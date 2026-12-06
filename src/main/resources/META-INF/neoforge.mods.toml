@@ -9,13 +9,10 @@ displayName="${modName}"
 authors="${authors}"
 description='''${modDescription}'''
 
-[[mixins]]
-config="syrup-essentials.mixins.json"
-
 [[dependencies.${modId}]]
 modId="minecraft"
 type="required"
-versionRange="${mc}"
+versionRange="[1.20.1,)"
 ordering="NONE"
 side="BOTH"
 

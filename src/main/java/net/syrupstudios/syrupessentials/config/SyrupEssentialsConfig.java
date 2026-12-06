@@ -27,7 +27,7 @@ public final class SyrupEssentialsConfig {
             "Keeps short root commands such as /home available while command namespacing is active.\n"
                     + "This setting is ignored when register_to_namespace is false.",
             RestartRequirement.REQUIRED,
-            java.util.List.of()
+            List.of()
     );
     private static final ConfigValue<Boolean> REGISTER_TO_NAMESPACE = SPEC.value(
             "register_to_namespace",
@@ -35,45 +35,12 @@ public final class SyrupEssentialsConfig {
             false,
             "Places commands below /syrupessentials to avoid collisions with other mods.",
             RestartRequirement.REQUIRED,
-            java.util.List.of()
+            List.of()
     );
 
     private static final ConfigSection TELEPORTATION = SPEC.section(
             "teleportation", "Travel commands and saved-destination settings.");
-    private static final ConfigSection MISCELLANEOUS = SPEC.section(
-            "miscellaneous", "General player commands.");
-    private static final ConfigValue<Boolean> LEADERBOARD_ENABLED = MISCELLANEOUS.bool(
-            "leaderboard_enabled", true, "Whether /leaderboard is available.");
-    private static final ConfigValue<Boolean> NICKNAME_ENABLED = MISCELLANEOUS.bool(
-            "nickname_enabled", true, "Whether /nickname is available.");
-    private static final ConfigValue<Integer> NICKNAME_MAX_LENGTH = MISCELLANEOUS.integer(
-            "nickname_max_length", 32, 1, 128, "Maximum visible character length allowed for player nicknames.");
-    private static final ConfigValue<Boolean> NICKNAME_ALLOW_FORMATTING = MISCELLANEOUS.bool(
-            "nickname_allow_formatting", true,
-            "Whether /nickname, /nick, and /nicknamefor parse & color, &#RRGGBB hex, and style codes.");
-    private static final ConfigValue<Boolean> NICKNAME_ALLOW_OBFUSCATED = MISCELLANEOUS.bool(
-            "nickname_allow_obfuscated", false,
-            "Whether &k obfuscated formatting is allowed in nicknames when formatting is enabled.");
-    private static final ConfigValue<Boolean> NICKNAMEFOR_ENABLED = MISCELLANEOUS.bool(
-            "nicknamefor_enabled", true, "Whether /nicknamefor is available.");
-    private static final ConfigValue<Boolean> HAT_ENABLED = MISCELLANEOUS.bool(
-            "hat_enabled", true, "Whether /hat is available.");
-    private static final ConfigValue<Boolean> RECORDING_ENABLED = MISCELLANEOUS.bool(
-            "recording_enabled", true, "Whether /recording is available.");
-    private static final ConfigValue<Boolean> STREAMING_ENABLED = MISCELLANEOUS.bool(
-            "streaming_enabled", true, "Whether /streaming is available.");
-    private static final ConfigValue<Boolean> KICKME_ENABLED = MISCELLANEOUS.bool(
-            "kickme_enabled", true, "Whether /kickme is available.");
-    private static final ConfigSection NEAR = MISCELLANEOUS.section(
-            "near", "Controls listing nearby players via /near.");
-    private static final ConfigValue<Boolean> NEAR_ENABLED = NEAR.bool(
-            "enabled", true, "Whether /near is available.");
-    private static final ConfigValue<Integer> NEAR_DEFAULT_RADIUS = NEAR.integer(
-            "default_radius", 200, 1, 100000,
-            "Default search radius in blocks when /near is run without a radius.");
-    private static final ConfigValue<Integer> NEAR_MAX_RADIUS = NEAR.integer(
-            "max_radius", 1000, 1, 100000,
-            "Maximum search radius in blocks allowed for /near.");
+
     private static final ConfigSection BACK = TELEPORTATION.section(
             "back", "Controls the location history used by /back.");
     private static final ConfigValue<Boolean> BACK_ENABLED = BACK.bool(
@@ -161,6 +128,7 @@ public final class SyrupEssentialsConfig {
     private static final ConfigValue<Integer> WARP_WARMUP = WARP.integer(
             "warmup", 0, 0, 300,
             "Seconds a player must stand still before /warp teleports them. Set to 0 to disable.");
+
     private static final ConfigSection TP_OFFLINE = TELEPORTATION.section(
             "tp_offline", "Controls queuing teleports for offline players.");
     private static final ConfigValue<Boolean> TP_OFFLINE_ENABLED = TP_OFFLINE.bool(
@@ -245,6 +213,41 @@ public final class SyrupEssentialsConfig {
             "blocked_commands",
             List.of("me", "say", "msg", "tell", "w", "teammsg", "tm"),
             "Command names that muted players cannot run.");
+
+    private static final ConfigSection MISCELLANEOUS = SPEC.section(
+            "miscellaneous", "General player commands.");
+    private static final ConfigValue<Boolean> LEADERBOARD_ENABLED = MISCELLANEOUS.bool(
+            "leaderboard_enabled", true, "Whether /leaderboard is available.");
+    private static final ConfigValue<Boolean> HAT_ENABLED = MISCELLANEOUS.bool(
+            "hat_enabled", true, "Whether /hat is available.");
+    private static final ConfigValue<Boolean> NICKNAME_ENABLED = MISCELLANEOUS.bool(
+            "nickname_enabled", true, "Whether /nickname is available.");
+    private static final ConfigValue<Integer> NICKNAME_MAX_LENGTH = MISCELLANEOUS.integer(
+            "nickname_max_length", 32, 1, 128, "Maximum visible character length allowed for player nicknames.");
+    private static final ConfigValue<Boolean> NICKNAME_ALLOW_FORMATTING = MISCELLANEOUS.bool(
+            "nickname_allow_formatting", true,
+            "Whether /nickname, /nick, and /nicknamefor parse & color, &#RRGGBB hex, and style codes.");
+    private static final ConfigValue<Boolean> NICKNAME_ALLOW_OBFUSCATED = MISCELLANEOUS.bool(
+            "nickname_allow_obfuscated", false,
+            "Whether &k obfuscated formatting is allowed in nicknames when formatting is enabled.");
+    private static final ConfigValue<Boolean> NICKNAMEFOR_ENABLED = MISCELLANEOUS.bool(
+            "nicknamefor_enabled", true, "Whether /nicknamefor is available.");
+    private static final ConfigValue<Boolean> RECORDING_ENABLED = MISCELLANEOUS.bool(
+            "recording_enabled", true, "Whether /recording is available.");
+    private static final ConfigValue<Boolean> STREAMING_ENABLED = MISCELLANEOUS.bool(
+            "streaming_enabled", true, "Whether /streaming is available.");
+    private static final ConfigValue<Boolean> KICKME_ENABLED = MISCELLANEOUS.bool(
+            "kickme_enabled", true, "Whether /kickme is available.");
+    private static final ConfigSection NEAR = MISCELLANEOUS.section(
+            "near", "Controls listing nearby players via /near.");
+    private static final ConfigValue<Boolean> NEAR_ENABLED = NEAR.bool(
+            "enabled", true, "Whether /near is available.");
+    private static final ConfigValue<Integer> NEAR_DEFAULT_RADIUS = NEAR.integer(
+            "default_radius", 200, 1, 100000,
+            "Default search radius in blocks when /near is run without a radius.");
+    private static final ConfigValue<Integer> NEAR_MAX_RADIUS = NEAR.integer(
+            "max_radius", 1000, 1, 100000,
+            "Maximum search radius in blocks allowed for /near.");
 
     private static final ConfigSection INVENTORY = SPEC.section(
             "inventory", "Portable container and workstation menu commands.");
@@ -366,10 +369,10 @@ public final class SyrupEssentialsConfig {
     public static final class Values {
         private static final Teleportation TELEPORTATION_VALUES = new Teleportation();
         private static final Persistence PERSISTENCE_VALUES = new Persistence();
-        private static final Miscellaneous MISCELLANEOUS_VALUES = new Miscellaneous();
         private static final Admin ADMIN_VALUES = new Admin();
         private static final Inventory INVENTORY_VALUES = new Inventory();
         private static final Abilities ABILITIES_VALUES = new Abilities();
+        private static final Miscellaneous MISCELLANEOUS_VALUES = new Miscellaneous();
         private static final Kits KITS_VALUES = new Kits();
 
         public boolean registerAliasAsWellAsNamespace() {
@@ -388,10 +391,6 @@ public final class SyrupEssentialsConfig {
             return PERSISTENCE_VALUES;
         }
 
-        public Miscellaneous miscellaneous() {
-            return MISCELLANEOUS_VALUES;
-        }
-
         public Admin admin() {
             return ADMIN_VALUES;
         }
@@ -402,6 +401,10 @@ public final class SyrupEssentialsConfig {
 
         public Abilities abilities() {
             return ABILITIES_VALUES;
+        }
+
+        public Miscellaneous miscellaneous() {
+            return MISCELLANEOUS_VALUES;
         }
 
         public Kits kits() {
@@ -517,28 +520,6 @@ public final class SyrupEssentialsConfig {
         public long autosaveIntervalTicks() { return AUTOSAVE_INTERVAL.get() * 20L; }
     }
 
-    public static final class Miscellaneous {
-        private static final Near NEAR_VALUES = new Near();
-
-        public boolean leaderboardEnabled() { return LEADERBOARD_ENABLED.get(); }
-        public boolean nicknameEnabled() { return NICKNAME_ENABLED.get(); }
-        public int nicknameMaxLength() { return NICKNAME_MAX_LENGTH.get(); }
-        public boolean nicknameAllowFormatting() { return NICKNAME_ALLOW_FORMATTING.get(); }
-        public boolean nicknameAllowObfuscated() { return NICKNAME_ALLOW_OBFUSCATED.get(); }
-        public boolean nicknameforEnabled() { return NICKNAMEFOR_ENABLED.get(); }
-        public boolean hatEnabled() { return HAT_ENABLED.get(); }
-        public boolean recordingEnabled() { return RECORDING_ENABLED.get(); }
-        public boolean streamingEnabled() { return STREAMING_ENABLED.get(); }
-        public boolean kickmeEnabled() { return KICKME_ENABLED.get(); }
-        public Near near() { return NEAR_VALUES; }
-    }
-
-    public static final class Near extends Toggle {
-        private Near() { super(NEAR_ENABLED); }
-        public int defaultRadius() { return NEAR_DEFAULT_RADIUS.get(); }
-        public int maxRadius() { return NEAR_MAX_RADIUS.get(); }
-    }
-
     public static final class Admin {
         private static final Toggle INVSEE_VALUES = new Toggle(INVSEE_ENABLED);
         private static final Toggle HEAL_VALUES = new Toggle(HEAL_ENABLED);
@@ -578,6 +559,28 @@ public final class SyrupEssentialsConfig {
         public Toggle cartography() { return CARTOGRAPHY_VALUES; }
         public Toggle enderchest() { return ENDERCHEST_VALUES; }
         public Toggle trashcan() { return TRASHCAN_VALUES; }
+    }
+
+    public static final class Miscellaneous {
+        private static final Near NEAR_VALUES = new Near();
+
+        public boolean leaderboardEnabled() { return LEADERBOARD_ENABLED.get(); }
+        public boolean hatEnabled() { return HAT_ENABLED.get(); }
+        public boolean nicknameEnabled() { return NICKNAME_ENABLED.get(); }
+        public int nicknameMaxLength() { return NICKNAME_MAX_LENGTH.get(); }
+        public boolean nicknameAllowFormatting() { return NICKNAME_ALLOW_FORMATTING.get(); }
+        public boolean nicknameAllowObfuscated() { return NICKNAME_ALLOW_OBFUSCATED.get(); }
+        public boolean nicknameforEnabled() { return NICKNAMEFOR_ENABLED.get(); }
+        public boolean recordingEnabled() { return RECORDING_ENABLED.get(); }
+        public boolean streamingEnabled() { return STREAMING_ENABLED.get(); }
+        public boolean kickmeEnabled() { return KICKME_ENABLED.get(); }
+        public Near near() { return NEAR_VALUES; }
+    }
+
+    public static final class Near extends Toggle {
+        private Near() { super(NEAR_ENABLED); }
+        public int defaultRadius() { return NEAR_DEFAULT_RADIUS.get(); }
+        public int maxRadius() { return NEAR_MAX_RADIUS.get(); }
     }
 
     public static final class Abilities {

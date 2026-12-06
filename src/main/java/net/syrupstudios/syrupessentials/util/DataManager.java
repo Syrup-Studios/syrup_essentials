@@ -1,208 +1,271 @@
 package net.syrupstudios.syrupessentials.util;
 
-import com.mojang.logging.LogUtils;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.storage.LevelResource;
-import net.syrupstudios.syruplibrary.nbt.SyrupSnbt;
-import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
+import net.syrupstudios.syruplibrary.api.entity.SyrupPlayer;
+import net.syrupstudios.syruplibrary.api.nbt.SyrupSnbt;
+import net.syrupstudios.syruplibrary.api.nbt.SyrupCompound;
+import net.syrupstudios.syruplibrary.api.server.SyrupServer;
+import net.syrupstudios.syruplibrary.api.world.SyrupLocation;
 import net.syrupstudios.syrupessentials.data.MuteEntry;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.data.WorldData;
-import net.syrupstudios.syruplibrary.teleport.TeleportTarget;
-import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.io.File;
-import java.nio.file.Path;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
+import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public class DataManager {
     private static final String MOD_PATH = "syrup_essential_data";
     private static final String WORLD_PATH = "world_data";
     private static final String PLAYER_PATH = "player_data";
-    private final File dataDirectory;
-    private final File worldDirectory;
-    private final File playerDirectory;
-    private static final Logger LOGGER = LogUtils.getLogger();
-    private final MinecraftServer minecraftServer;
+    private static final Logger LOGGER = LoggerFactory.getLogger("Syrup Essentials");
     private static final Map<UUID, PlayerData> PLAYERS = new HashMap<>();
+    private static final Set<UUID> VALIDATED_PLAYERS = new HashSet<>();
+    /** Players whose save file could not be read. Their data is kept in memory but never written. */
+    private static final Set<UUID> UNREADABLE_PLAYERS = new HashSet<>();
     private static WorldData WORLD_DATA;
     private static DataManager INSTANCE;
     private static long currentTick;
+    private static boolean worldSavingEnabled;
 
-    public DataManager(MinecraftServer server) {
+    private final SyrupServer server;
+    private final Path worldDataDirectory;
+    private final Path playerDataDirectory;
+
+    public DataManager(SyrupServer server) {
+        PLAYERS.clear();
+        VALIDATED_PLAYERS.clear();
+        UNREADABLE_PLAYERS.clear();
+        WORLD_DATA = null;
+        currentTick = 0;
+        worldSavingEnabled = false;
         INSTANCE = this;
-        this.dataDirectory = server.getWorldPath(LevelResource.ROOT).resolve(MOD_PATH).toFile();
-        this.worldDirectory = dataDirectory.toPath().resolve(WORLD_PATH).toFile();
-        this.playerDirectory = dataDirectory.toPath().resolve(PLAYER_PATH).toFile();
-        this.minecraftServer = server;
-        
-        mkDirsIfNotExisting(dataDirectory);
-        mkDirsIfNotExisting(worldDirectory);
-        mkDirsIfNotExisting(playerDirectory);
+        this.server = server;
+        Path dataDirectory = server.worldDirectory().resolve(MOD_PATH);
+        this.worldDataDirectory = dataDirectory.resolve(WORLD_PATH);
+        this.playerDataDirectory = dataDirectory.resolve(PLAYER_PATH);
+        createDirectory(dataDirectory);
+        createDirectory(worldDataDirectory);
+        createDirectory(playerDataDirectory);
     }
 
-    private void mkDirsIfNotExisting(File file) {
-        if(!file.exists()){
-            file.mkdirs();
+    private static void createDirectory(Path directory) {
+        try {
+            Files.createDirectories(directory);
+        } catch (IOException e) {
+            LOGGER.error("Unable to create data directory {}", directory, e);
         }
     }
 
-    public void loadPlayer(ServerPlayer player) {
-        loadPlayer(player.getUUID(), getOrCreatePlayer(player).orElseThrow());
+    public void loadPlayer(SyrupPlayer player) {
+        loadPlayer(player.uuid(), player.name());
     }
 
-    public void loadPlayer(UUID playerUUID){
-        PlayerData playerData = getOrCreatePlayer(minecraftServer, playerUUID).orElseThrow();
-        loadPlayer(playerUUID, playerData);
+    public void loadPlayer(UUID playerId) {
+        loadPlayer(server.player(playerId).orElseThrow());
     }
 
-    private void loadPlayer(UUID playerUUID, PlayerData playerData) {
-        Path path = playerDirectory.toPath().resolve(playerUUID + ".snbt");
+    private void loadPlayer(UUID playerId, String name) {
+        Path path = playerDataDirectory.resolve(playerId + ".snbt");
+        VALIDATED_PLAYERS.remove(playerId);
         if (Files.exists(path)) {
             try {
-                playerData.readNbt(SyrupSnbt.parseCompound(Files.readString(path)));
-                PLAYERS.put(playerUUID, playerData);
+                PlayerData playerData = PlayerData.read(SyrupSnbt.parse(Files.readString(path)));
+                if (!playerId.equals(playerData.getPlayerId())) {
+                    LOGGER.warn("Player file {} holds UUID {}. Saving is disabled for this player until the file is fixed.",
+                            path.getFileName(), playerData.getPlayerId());
+                    UNREADABLE_PLAYERS.add(playerId);
+                    PLAYERS.put(playerId, new PlayerData(playerId, name));
+                    return;
+                }
+                UNREADABLE_PLAYERS.remove(playerId);
+                PLAYERS.put(playerId, playerData);
+                VALIDATED_PLAYERS.add(playerId);
             } catch (Exception e) {
-                LOGGER.error("Error while reading player data", e);
+                LOGGER.error("Error while reading player data. Saving is disabled for this player until the file is fixed.", e);
+                UNREADABLE_PLAYERS.add(playerId);
+                PLAYERS.put(playerId, new PlayerData(playerId, name));
             }
         } else {
-            try {
-                Files.createFile(path);
-                PLAYERS.put(playerUUID, playerData);
-                playerData.triggerUpdate();
-                savePlayer(playerData);
-            } catch (Exception e) {
-                LOGGER.error("Error while creating player data", e);
-            }
+            PlayerData playerData = new PlayerData(playerId, name);
+            UNREADABLE_PLAYERS.remove(playerId);
+            PLAYERS.put(playerId, playerData);
+            playerData.triggerUpdate();
+            savePlayer(playerData);
         }
     }
 
-    public void loadWorld(MinecraftServer minecraftServer){
-        Path path = worldDirectory.toPath().resolve(minecraftServer.getWorldData().getLevelName() + ".snbt");
-        WorldData worldData = getOrCreateWorld(minecraftServer).orElseThrow();
-        if(Files.exists(path)){
+    public void loadWorld() {
+        Path path = worldDataDirectory.resolve(server.levelName() + ".snbt");
+        if (Files.exists(path)) {
             try {
-                worldData.readNbt(SyrupSnbt.parseCompound(Files.readString(path)));
-                WORLD_DATA = worldData;
+                WORLD_DATA = WorldData.read(SyrupSnbt.parse(Files.readString(path)));
+                worldSavingEnabled = true;
             } catch (Exception e) {
+                WORLD_DATA = null;
+                worldSavingEnabled = false;
                 LOGGER.error("Error while reading world data: {}", e.toString());
             }
-        }
-        else {
-            try {
-                Files.createFile(path);
-                WORLD_DATA = worldData;
-                WORLD_DATA.triggerUpdate();
-                saveWorld(minecraftServer);
-            } catch (Exception e) {
-                LOGGER.error("Error while creating world data: {}", e.toString());
-            }
+        } else {
+            WORLD_DATA = new WorldData(server.levelName());
+            worldSavingEnabled = true;
+            WORLD_DATA.triggerUpdate();
+            saveWorld();
         }
     }
 
     public void savePlayer(PlayerData playerData) {
+        UUID playerId = playerData.getPlayerId();
+        if (UNREADABLE_PLAYERS.contains(playerId)) {
+            return;
+        }
         boolean homeUpdate = playerData.checkForHomeUpdates();
-        if(playerData.isUpdate() || homeUpdate){
-            Path playerFile = playerDirectory.toPath().resolve(playerData.getPlayerId()+".snbt");
-            try{
-                Files.writeString(playerFile, SyrupSnbt.format(playerData.writeNbt()));
+        if (playerData.isUpdate() || homeUpdate) {
+            Path playerFile = playerDataDirectory.resolve(playerId + ".snbt");
+            SyrupCompound base = null;
+            try {
+                if (Files.exists(playerFile)) {
+                    base = SyrupSnbt.parse(Files.readString(playerFile));
+                    PlayerData saved = PlayerData.read(base);
+                    if (!playerId.equals(saved.getPlayerId())) {
+                        LOGGER.warn("Player file {} holds UUID {}. The file is not overwritten.",
+                                playerFile.getFileName(), saved.getPlayerId());
+                        return;
+                    }
+                }
+            } catch (Exception e) {
+                LOGGER.warn("Could not read player file {}. The file is not overwritten.", playerFile, e);
+                return;
+            }
+            try {
+                writeAtomically(playerFile, SyrupSnbt.write(base == null ? playerData.toCompound() : playerData.toCompound(base), true));
                 LOGGER.info("Saved Player File for {}", playerData.getPlayerName());
                 playerData.clearUpdate();
             } catch (Exception e) {
-                LOGGER.error("Error saving player",e);
+                LOGGER.error("Error saving player", e);
             }
         }
     }
 
-    public boolean saveWorld(MinecraftServer server){
-        if (WORLD_DATA == null) {
+    public boolean saveWorld() {
+        if (!worldSavingEnabled || WORLD_DATA == null) {
             return false;
         }
-        if(WORLD_DATA.isUpdate()){
-            Path worldFile = worldDirectory.toPath().resolve(server.getWorldData().getLevelName()+".snbt");
-            Path tempFile = null;
-            try{
-                tempFile = Files.createTempFile(worldDirectory.toPath(), worldFile.getFileName().toString(), ".tmp");
-                Files.writeString(tempFile, SyrupSnbt.format(WORLD_DATA.writeNbt()));
-                try {
-                    Files.move(tempFile, worldFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                } catch (AtomicMoveNotSupportedException ignored) {
-                    Files.move(tempFile, worldFile, StandardCopyOption.REPLACE_EXISTING);
-                }
+        if (WORLD_DATA.isUpdate()) {
+            Path worldFile = worldDataDirectory.resolve(server.levelName() + ".snbt");
+            try {
+                writeAtomically(worldFile, SyrupSnbt.write(WORLD_DATA.toCompound(), true));
                 LOGGER.info("Saved world file to {}", worldFile);
                 WORLD_DATA.clearUpdate();
                 return true;
-            } catch (Exception e){
+            } catch (Exception e) {
                 WORLD_DATA.triggerUpdate();
                 LOGGER.error("Error saving world", e);
                 return false;
-            } finally {
-                if (tempFile != null) {
-                    try { Files.deleteIfExists(tempFile); } catch (Exception ignored) { }
-                }
             }
         }
         return true;
     }
 
-    public void savePlayers(MinecraftServer server){
-        LOGGER.info("Saving all player data..");
-        server.getPlayerList().getPlayers().stream().map(ServerPlayer::getUUID).forEach(
-                UUID -> {
-                    if(PLAYERS.containsKey(UUID)){
-                        savePlayer(PLAYERS.get(UUID));
-                    }
+    /** Writes the text to a temporary file in the same directory, then moves it over the target. */
+    private static void writeAtomically(Path target, String text) throws IOException {
+        Path tempFile = null;
+        try {
+            tempFile = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".tmp");
+            Files.writeString(tempFile, text);
+            try {
+                Files.move(tempFile, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            if (tempFile != null) {
+                try {
+                    Files.deleteIfExists(tempFile);
+                } catch (IOException ignored) {
+                    // The temporary file is removed on the next save attempt or by the operating system.
                 }
-        );
+            }
+        }
+    }
+
+    public void savePlayers() {
+        LOGGER.info("Saving all player data..");
+        for (SyrupPlayer player : server.onlinePlayers()) {
+            PlayerData playerData = PLAYERS.get(player.uuid());
+            if (playerData != null) {
+                savePlayer(playerData);
+            }
+        }
         LOGGER.info("All player data saved.");
     }
 
-    public static Optional<PlayerData> getOrCreatePlayer(MinecraftServer server, UUID playerId) {
-        if (PLAYERS.containsKey(playerId)) {
-            return Optional.of(PLAYERS.get(playerId));
+    public static Optional<PlayerData> getOrCreatePlayer(SyrupServer server, UUID playerId) {
+        if (UNREADABLE_PLAYERS.contains(playerId)) {
+            return server.player(playerId).flatMap(DataManager::getOrCreatePlayer);
         }
-
-        ServerPlayer player = server.getPlayerList().getPlayer(playerId);
-        return Optional.ofNullable(player)
-                .map(found -> PLAYERS.computeIfAbsent(playerId,
-                        k -> new PlayerData(playerId, found.getName().getString())));
+        PlayerData existing = PLAYERS.get(playerId);
+        if (existing != null) {
+            return Optional.of(existing);
+        }
+        return server.player(playerId).flatMap(player -> getOrCreatePlayer(player));
     }
 
-    public static Optional<PlayerData> getOrCreatePlayer(@Nullable Player player) {
+    public static Optional<PlayerData> getOrCreatePlayer(SyrupPlayer player) {
         if (player == null) {
             return Optional.empty();
         }
-
-        return Optional.of(PLAYERS.computeIfAbsent(player.getUUID(),
-                k -> new PlayerData(player.getUUID(), player.getName().getString())));
+        PlayerData existing = PLAYERS.get(player.uuid());
+        if (existing != null) {
+            return Optional.of(existing);
+        }
+        Path path = player.server().worldDirectory()
+                .resolve(MOD_PATH).resolve(PLAYER_PATH).resolve(player.uuid() + ".snbt");
+        if (Files.exists(path)) {
+            if (INSTANCE == null) {
+                return Optional.empty();
+            }
+            INSTANCE.loadPlayer(player);
+            return Optional.ofNullable(PLAYERS.get(player.uuid()));
+        }
+        PlayerData playerData = new PlayerData(player.uuid(), player.name());
+        PLAYERS.put(player.uuid(), playerData);
+        return Optional.of(playerData);
     }
 
-    public static Optional<PlayerData> getSavedPlayerData(MinecraftServer server, UUID playerId) {
+    /** Returns the player data from memory, or reads the save file of a player who is offline. */
+    public static Optional<PlayerData> getSavedPlayerData(SyrupServer server, UUID playerId) {
+        if (UNREADABLE_PLAYERS.contains(playerId)) {
+            return Optional.empty();
+        }
         PlayerData inMemory = PLAYERS.get(playerId);
-        if (inMemory != null) {
+        if (inMemory != null && VALIDATED_PLAYERS.contains(playerId)) {
             return Optional.of(inMemory);
         }
-        Path path = server.getWorldPath(LevelResource.ROOT)
+        Path path = server.worldDirectory()
                 .resolve(MOD_PATH).resolve(PLAYER_PATH).resolve(playerId + ".snbt");
         if (!Files.exists(path)) {
             return Optional.empty();
         }
         try {
-            net.minecraft.nbt.CompoundTag tag;
-            tag = SyrupSnbt.parseCompound(Files.readString(path));
-            return PlayerData.CODEC.parse(NbtOps.INSTANCE, tag.get("playerData")).result();
+            PlayerData playerData = PlayerData.read(SyrupSnbt.parse(Files.readString(path)));
+            if (!playerId.equals(playerData.getPlayerId())) {
+                LOGGER.warn("Player file {} holds UUID {}. The file is ignored.",
+                        path.getFileName(), playerData.getPlayerId());
+                return Optional.empty();
+            }
+            return Optional.of(playerData);
         } catch (Exception e) {
             LOGGER.warn("Could not read saved player data for {}", playerId, e);
             return Optional.empty();
@@ -212,25 +275,28 @@ public class DataManager {
     /** Persists a player data instance immediately via the active data manager. */
     public static boolean savePlayerData(PlayerData playerData) {
         DataManager manager = INSTANCE;
-        if (manager == null) {
+        if (manager == null || UNREADABLE_PLAYERS.contains(playerData.getPlayerId())) {
             return false;
         }
         manager.savePlayer(playerData);
         return !playerData.isUpdate() && !playerData.checkForHomeUpdates();
     }
 
-    public static Optional<WorldData> getOrCreateWorld(MinecraftServer server){
-        return Optional.of(Objects.requireNonNullElseGet(WORLD_DATA, () -> new WorldData(server.getWorldData().getLevelName())));
+    public static Optional<WorldData> getOrCreateWorld(SyrupServer server) {
+        return Optional.of(Objects.requireNonNullElseGet(WORLD_DATA, () -> new WorldData(server.levelName())));
     }
 
-    public static boolean setPendingTeleport(MinecraftServer server, UUID playerId, TeleportTarget target) {
+    /** Queues a pending offline teleport atomically in world data. */
+    public static boolean setPendingTeleport(SyrupServer server, UUID playerId, SyrupLocation target) {
         WorldData worldData = WORLD_DATA;
         if (worldData == null) {
             return false;
         }
-        Optional<TeleportTarget> previous = worldData.getPendingTeleport(playerId);
+        Optional<SyrupLocation> previous = worldData.getPendingTeleport(playerId);
         worldData.setPendingTeleport(playerId, target);
-        if (INSTANCE != null && INSTANCE.saveWorld(server)) return true;
+        if (INSTANCE != null && INSTANCE.saveWorld()) {
+            return true;
+        }
         if (previous.isPresent()) {
             worldData.setPendingTeleport(playerId, previous.get());
         } else {
@@ -239,29 +305,38 @@ public class DataManager {
         return false;
     }
 
-    public static Optional<TeleportTarget> getPendingTeleport(UUID playerId) {
+    /** Returns the queued offline teleport for {@code playerId}, if any. */
+    public static Optional<SyrupLocation> getPendingTeleport(UUID playerId) {
         return Optional.ofNullable(WORLD_DATA).flatMap(worldData -> worldData.getPendingTeleport(playerId));
     }
 
-    public static void clearPendingTeleport(MinecraftServer server, UUID playerId) {
-        if (WORLD_DATA != null) {
-            Optional<TeleportTarget> pending = WORLD_DATA.getPendingTeleport(playerId);
-            WORLD_DATA.clearPendingTeleport(playerId);
-            if ((INSTANCE == null || !INSTANCE.saveWorld(server)) && pending.isPresent()) {
-                WORLD_DATA.setPendingTeleport(playerId, pending.get());
-            }
+    /** Clears a queued offline teleport atomically from world data. */
+    public static boolean clearPendingTeleport(SyrupServer server, UUID playerId) {
+        WorldData worldData = WORLD_DATA;
+        if (worldData == null) {
+            return false;
         }
+        Optional<SyrupLocation> previous = worldData.getPendingTeleport(playerId);
+        if (previous.isEmpty()) {
+            return false;
+        }
+        worldData.clearPendingTeleport(playerId);
+        if (INSTANCE != null && INSTANCE.saveWorld()) {
+            return true;
+        }
+        worldData.setPendingTeleport(playerId, previous.get());
+        return false;
     }
 
     /** Saves a mute entry atomically to world data and updates cached player data if loaded. */
-    public static boolean setMute(MinecraftServer server, UUID playerId, MuteEntry entry) {
+    public static boolean setMute(SyrupServer server, UUID playerId, MuteEntry entry) {
         WorldData worldData = WORLD_DATA;
         if (worldData == null) {
             return false;
         }
         Optional<MuteEntry> previous = worldData.getMute(playerId);
         worldData.setMute(playerId, entry);
-        if (INSTANCE != null && INSTANCE.saveWorld(server)) {
+        if (INSTANCE != null && INSTANCE.saveWorld()) {
             PlayerData data = PLAYERS.get(playerId);
             if (data != null) {
                 data.updateMuted(true);
@@ -282,7 +357,7 @@ public class DataManager {
     }
 
     /** Removes a mute entry atomically from world data and clears cached player flag if loaded. */
-    public static boolean clearMute(MinecraftServer server, UUID playerId) {
+    public static boolean clearMute(SyrupServer server, UUID playerId) {
         WorldData worldData = WORLD_DATA;
         if (worldData == null) {
             return false;
@@ -292,7 +367,7 @@ public class DataManager {
             return false;
         }
         worldData.clearMute(playerId);
-        if (INSTANCE != null && INSTANCE.saveWorld(server)) {
+        if (INSTANCE != null && INSTANCE.saveWorld()) {
             PlayerData data = PLAYERS.get(playerId);
             if (data != null) {
                 data.updateMuted(false);
@@ -320,11 +395,11 @@ public class DataManager {
         return result;
     }
 
-    public void onServerTick(){
+    public void onServerTick(long autosaveIntervalTicks) {
         currentTick++;
-        if(currentTick % SyrupEssentialsConfig.get().persistence().autosaveIntervalTicks() == 0){
-            savePlayers(minecraftServer);
-            saveWorld(minecraftServer);
+        if (autosaveIntervalTicks > 0 && currentTick % autosaveIntervalTicks == 0) {
+            savePlayers();
+            saveWorld();
         }
     }
 
@@ -332,6 +407,9 @@ public class DataManager {
         WORLD_DATA = null;
         INSTANCE = null;
         PLAYERS.clear();
+        VALIDATED_PLAYERS.clear();
+        UNREADABLE_PLAYERS.clear();
         currentTick = 0;
+        worldSavingEnabled = false;
     }
 }

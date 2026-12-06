@@ -13,18 +13,10 @@
 	"license": "${license}",
 	"icon": "assets/syrup-essentials/icon.png",
 	"environment": "*",
-	"entrypoints": {
-		"main": [
-			"net.syrupstudios.syrupessentials.loaders.fabric.SyrupEssentialsFabric"
-		]
-	},
-	"mixins": [
-		"syrup-essentials.mixins.json"
-	],
 	"depends": {
-		"fabricloader": ">=${fl}",
-		"minecraft": "${mc}",
-		"java": ">=${java}",
+		"fabricloader": ">=0.19.2",
+		"minecraft": ">=1.20",
+		"java": ">=17",
 		"fabric-api": "*",
 		"syrup_library": ">=${syrupLibraryVersion}"
 	}

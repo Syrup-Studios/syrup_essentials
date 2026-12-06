@@ -6,22 +6,20 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.KitDefinition;
 import net.syrupstudios.syrupessentials.util.KitManager;
 import net.syrupstudios.syrupessentials.util.MuteManager;
-import net.syrupstudios.syruplibrary.command.SyrupCommands;
-import net.syrupstudios.syruplibrary.loaders.Platform;
+import net.syrupstudios.syruplibrary.api.command.SyrupArguments;
+import net.syrupstudios.syruplibrary.api.command.SyrupCommandBuilders;
+import net.syrupstudios.syruplibrary.api.command.SyrupCommandRegistrar;
+import net.syrupstudios.syruplibrary.api.command.SyrupCommandSource;
+import net.syrupstudios.syruplibrary.api.command.SyrupSuggestions;
+import net.syrupstudios.syruplibrary.api.entity.SyrupPlayer;
+import net.syrupstudios.syruplibrary.api.nbt.SyrupCompound;
+import net.syrupstudios.syruplibrary.api.server.SyrupServer;
+import net.syrupstudios.syruplibrary.libs.kyori.adventure.text.Component;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -42,393 +40,383 @@ public final class KitCommands {
     }
 
     /** Registers {@code /kit} for game masters and {@code /give_me_kit} for all players. */
-    public static void register(SyrupCommands.Registrar registrar) {
-        registrar.command("kit", SyrupCommands.Access.GAME_MASTERS,
+    public static void register(SyrupCommandRegistrar registrar) {
+        registrar.command("kit", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().kits().enabled(),
                 command -> command
-                        .then(Commands.literal("list")
+                        .then(SyrupCommandBuilders.literal("list")
                                 .executes(KitCommands::listKits))
-                        .then(Commands.literal("show")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                        .then(SyrupCommandBuilders.literal("show")
+                                .then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                                         .suggests(KitCommands::suggestKitNames)
                                         .executes(context -> showKit(context, StringArgumentType.getString(context, "name")))))
-                        .then(Commands.literal("create_from_player_inv")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                        .then(SyrupCommandBuilders.literal("create_from_player_inv")
+                                .then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                                         .executes(context -> createFromInventory(
                                                 context, StringArgumentType.getString(context, "name"), "once", false))
-                                        .then(Commands.argument("cooldown", StringArgumentType.word())
+                                        .then(SyrupCommandBuilders.argument("cooldown", StringArgumentType.word())
                                                 .suggests(KitCommands::suggestCooldowns)
                                                 .executes(context -> createFromInventory(
                                                         context,
                                                         StringArgumentType.getString(context, "name"),
                                                         StringArgumentType.getString(context, "cooldown"),
                                                         false)))))
-                        .then(Commands.literal("create_from_player_hotbar")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                        .then(SyrupCommandBuilders.literal("create_from_player_hotbar")
+                                .then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                                         .executes(context -> createFromInventory(
                                                 context, StringArgumentType.getString(context, "name"), "once", true))
-                                        .then(Commands.argument("cooldown", StringArgumentType.word())
+                                        .then(SyrupCommandBuilders.argument("cooldown", StringArgumentType.word())
                                                 .suggests(KitCommands::suggestCooldowns)
                                                 .executes(context -> createFromInventory(
                                                         context,
                                                         StringArgumentType.getString(context, "name"),
                                                         StringArgumentType.getString(context, "cooldown"),
                                                         true)))))
-                        .then(Commands.literal("delete")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                        .then(SyrupCommandBuilders.literal("delete")
+                                .then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                                         .suggests(KitCommands::suggestKitNames)
                                         .executes(context -> deleteKit(context, StringArgumentType.getString(context, "name")))))
-                        .then(Commands.literal("give")
-                                .then(Commands.argument("players", EntityArgument.players())
-                                        .then(Commands.argument("name", StringArgumentType.word())
+                        .then(SyrupCommandBuilders.literal("give")
+                                .then(SyrupCommandBuilders.argument("players", SyrupArguments.players())
+                                        .then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                                                 .suggests(KitCommands::suggestKitNames)
                                                 .executes(KitCommands::giveKit))))
-                        .then(Commands.literal("reset")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                        .then(SyrupCommandBuilders.literal("reset")
+                                .then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                                         .suggests(KitCommands::suggestKitNames)
                                         .executes(context -> resetKitAll(context, StringArgumentType.getString(context, "name")))
-                                        .then(Commands.argument("player", StringArgumentType.word())
+                                        .then(SyrupCommandBuilders.argument("player", StringArgumentType.word())
                                                 .suggests(KitCommands::suggestOnlinePlayers)
                                                 .executes(context -> resetKitPlayer(
                                                         context,
                                                         StringArgumentType.getString(context, "name"),
                                                         StringArgumentType.getString(context, "player"))))))
-                        .then(Commands.literal("reset_cooldown")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                        .then(SyrupCommandBuilders.literal("reset_cooldown")
+                                .then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                                         .suggests(KitCommands::suggestKitNames)
                                         .executes(context -> resetKitAll(context, StringArgumentType.getString(context, "name")))
-                                        .then(Commands.argument("player", StringArgumentType.word())
+                                        .then(SyrupCommandBuilders.argument("player", StringArgumentType.word())
                                                 .suggests(KitCommands::suggestOnlinePlayers)
                                                 .executes(context -> resetKitPlayer(
                                                         context,
                                                         StringArgumentType.getString(context, "name"),
                                                         StringArgumentType.getString(context, "player"))))))
-                        .then(Commands.literal("cooldown")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                        .then(SyrupCommandBuilders.literal("cooldown")
+                                .then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                                         .suggests(KitCommands::suggestKitNames)
-                                        .then(Commands.argument("cooldown", StringArgumentType.word())
+                                        .then(SyrupCommandBuilders.argument("cooldown", StringArgumentType.word())
                                                 .suggests(KitCommands::suggestCooldowns)
                                                 .executes(context -> setCooldown(
                                                         context,
                                                         StringArgumentType.getString(context, "name"),
                                                         StringArgumentType.getString(context, "cooldown"))))))
-                        .then(Commands.literal("autogrant")
-                                .then(Commands.argument("name", StringArgumentType.word())
+                        .then(SyrupCommandBuilders.literal("autogrant")
+                                .then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                                         .suggests(KitCommands::suggestKitNames)
-                                        .then(Commands.argument("enabled", BoolArgumentType.bool())
+                                        .then(SyrupCommandBuilders.argument("enabled", BoolArgumentType.bool())
                                                 .executes(context -> setAutoGrant(
                                                         context,
                                                         StringArgumentType.getString(context, "name"),
                                                         BoolArgumentType.getBool(context, "enabled")))))));
 
-        registrar.command("give_me_kit", SyrupCommands.Access.EVERYONE,
+        registrar.command("give_me_kit", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().kits().enabled(),
-                command -> command.then(Commands.argument("name", StringArgumentType.word())
+                command -> command.then(SyrupCommandBuilders.argument("name", StringArgumentType.word())
                         .suggests(KitCommands::suggestClaimableKits)
                         .executes(context -> claimKit(context, StringArgumentType.getString(context, "name")))));
     }
 
     private static CompletableFuture<Suggestions> suggestKitNames(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder builder
     ) {
         List<String> names = KitManager.listKits().stream().map(KitDefinition::name).toList();
-        return SharedSuggestionProvider.suggest(names, builder);
+        return SyrupSuggestions.suggest(names, builder);
     }
 
     private static CompletableFuture<Suggestions> suggestClaimableKits(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder builder
     ) {
-        CommandSourceStack source = context.getSource();
+        SyrupCommandSource source = context.getSource();
         List<String> names = KitManager.listKits().stream()
                 .map(KitDefinition::name)
                 .filter(name -> canClaimKit(source, name))
                 .toList();
-        return SharedSuggestionProvider.suggest(names, builder);
+        return SyrupSuggestions.suggest(names, builder);
     }
 
     private static CompletableFuture<Suggestions> suggestCooldowns(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder builder
     ) {
-        return SharedSuggestionProvider.suggest(COOLDOWN_SUGGESTIONS, builder);
+        return SyrupSuggestions.suggest(COOLDOWN_SUGGESTIONS, builder);
     }
 
     private static CompletableFuture<Suggestions> suggestOnlinePlayers(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder builder
     ) {
-        List<String> names = context.getSource().getServer().getPlayerList().getPlayers().stream()
-                .map(player -> player.getName().getString())
+        List<String> names = context.getSource().server().onlinePlayers().stream()
+                .map(SyrupPlayer::name)
                 .toList();
-        return SharedSuggestionProvider.suggest(names, builder);
+        return SyrupSuggestions.suggest(names, builder);
     }
 
-    private static int listKits(CommandContext<CommandSourceStack> context) {
+    private static int listKits(CommandContext<SyrupCommandSource> context) {
         List<KitDefinition> kits = KitManager.listKits();
         if (kits.isEmpty()) {
-            context.getSource().sendSuccess(() -> Component.literal("No kits have been created."), false);
+            context.getSource().sendSuccess(Component.text("No kits have been created."), false);
             return 1;
         }
-        context.getSource().sendSuccess(() -> Component.literal("Kits (" + kits.size() + "):"), false);
+        context.getSource().sendSuccess(Component.text("Kits (" + kits.size() + "):"), false);
         for (KitDefinition kit : kits) {
             String autoTag = kit.autoGrant() ? " [auto]" : "";
             String line = "- " + kit.name() + " (" + kit.items().size() + " items, "
                     + KitManager.formatCooldown(kit.cooldownSeconds()) + ")" + autoTag;
-            context.getSource().sendSuccess(() -> Component.literal(line), false);
+            context.getSource().sendSuccess(Component.text(line), false);
         }
         return kits.size();
     }
 
-    private static int showKit(CommandContext<CommandSourceStack> context, String name) {
+    private static int showKit(CommandContext<SyrupCommandSource> context, String name) {
         Optional<KitDefinition> kitOpt = KitManager.getKit(name);
         if (kitOpt.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Kit '" + name + "' was not found."));
+            context.getSource().sendFailure(Component.text("Kit '" + name + "' was not found."));
             return 0;
         }
         KitDefinition kit = kitOpt.get();
         String header = "Kit '" + kit.name() + "' (" + KitManager.formatCooldown(kit.cooldownSeconds())
                 + (kit.autoGrant() ? ", auto-grant" : "") + "):";
-        context.getSource().sendSuccess(() -> Component.literal(header), false);
-        for (ItemStack item : kit.items()) {
-            String line = "- " + item.getCount() + "x " + item.getHoverName().getString();
-            context.getSource().sendSuccess(() -> Component.literal(line), false);
+        context.getSource().sendSuccess(Component.text(header), false);
+        SyrupServer server = context.getSource().server();
+        for (SyrupCompound item : kit.items()) {
+            int count = item.getInt("count")
+                    .or(() -> item.getByte("Count").map(Byte::intValue))
+                    .orElse(1);
+            Component itemName = server.itemDisplayName(item)
+                    .orElseGet(() -> Component.text(item.getString("id").orElse("unknown")));
+            context.getSource().sendSuccess(Component.text("- " + count + "x ").append(itemName), false);
         }
         return 1;
     }
 
     private static int createFromInventory(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             String name,
             String cooldownArg,
             boolean hotbarOnly
     ) {
-        ServerPlayer player = context.getSource().getPlayer();
-        if (player == null) {
-            context.getSource().sendFailure(Component.literal("Only a player can create a kit from inventory."));
+        Optional<SyrupPlayer> maybePlayer = context.getSource().player();
+        if (maybePlayer.isEmpty()) {
+            context.getSource().sendFailure(Component.text("Only a player can create a kit from inventory."));
             return 0;
         }
         Optional<Long> cooldownSeconds = parseCooldownSeconds(cooldownArg);
         if (cooldownSeconds.isEmpty()) {
-            context.getSource().sendFailure(Component.literal(
+            context.getSource().sendFailure(Component.text(
                     "Invalid cooldown '" + cooldownArg + "'. Use once, 0, seconds, or a duration like 1h or 7d."));
             return 0;
         }
 
-        List<ItemStack> items = new ArrayList<>();
-        int size = hotbarOnly
-                ? Math.min(9, player.getInventory().getContainerSize())
-                : player.getInventory().getContainerSize();
-        for (int i = 0; i < size; i++) {
-            ItemStack stack = player.getInventory().getItem(i);
-            if (!stack.isEmpty()) {
-                items.add(stack.copy());
-            }
-        }
+        List<SyrupCompound> items = maybePlayer.get().captureInventoryItems(hotbarOnly);
         if (items.isEmpty()) {
-            context.getSource().sendFailure(Component.literal(
+            context.getSource().sendFailure(Component.text(
                     hotbarOnly ? "Your hotbar is empty." : "Your inventory is empty."));
             return 0;
         }
 
         boolean autoGrant = KitManager.getKit(name).map(KitDefinition::autoGrant).orElse(false);
         KitDefinition definition = new KitDefinition(name, cooldownSeconds.get(), autoGrant, items);
-        if (!KitManager.putKit(context.getSource().getServer(), definition)) {
-            context.getSource().sendFailure(Component.literal("Could not save kit '" + name + "'."));
+        if (!KitManager.putKit(context.getSource().server(), definition)) {
+            context.getSource().sendFailure(Component.text("Could not save kit '" + name + "'."));
             return 0;
         }
         String summary = "Saved kit '" + name + "' with " + items.size() + " item stack(s) ("
                 + KitManager.formatCooldown(cooldownSeconds.get()) + ").";
-        context.getSource().sendSuccess(() -> Component.literal(summary), true);
+        context.getSource().sendSuccess(Component.text(summary), true);
         return 1;
     }
 
-    private static int deleteKit(CommandContext<CommandSourceStack> context, String name) {
+    private static int deleteKit(CommandContext<SyrupCommandSource> context, String name) {
         Optional<KitDefinition> existing = KitManager.getKit(name);
         if (existing.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Kit '" + name + "' was not found."));
+            context.getSource().sendFailure(Component.text("Kit '" + name + "' was not found."));
             return 0;
         }
-        if (!KitManager.deleteKit(context.getSource().getServer(), existing.get().name())) {
-            context.getSource().sendFailure(Component.literal("Could not delete kit '" + existing.get().name() + "'."));
+        if (!KitManager.deleteKit(context.getSource().server(), existing.get().name())) {
+            context.getSource().sendFailure(Component.text("Could not delete kit '" + existing.get().name() + "'."));
             return 0;
         }
         String deletedName = existing.get().name();
-        context.getSource().sendSuccess(() -> Component.literal("Deleted kit '" + deletedName + "'."), true);
+        context.getSource().sendSuccess(Component.text("Deleted kit '" + deletedName + "'."), true);
         return 1;
     }
 
-    private static int giveKit(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-        Collection<ServerPlayer> targets = EntityArgument.getPlayers(context, "players");
+    private static int giveKit(CommandContext<SyrupCommandSource> context) throws CommandSyntaxException {
+        Collection<SyrupPlayer> targets = SyrupArguments.getPlayers(context, "players");
         String name = StringArgumentType.getString(context, "name");
         Optional<KitDefinition> kitOpt = KitManager.getKit(name);
         if (kitOpt.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Kit '" + name + "' was not found."));
+            context.getSource().sendFailure(Component.text("Kit '" + name + "' was not found."));
             return 0;
         }
         KitDefinition kit = kitOpt.get();
-        MinecraftServer server = context.getSource().getServer();
+        SyrupServer server = context.getSource().server();
         if (targets.size() == 1) {
-            ServerPlayer target = targets.iterator().next();
+            SyrupPlayer target = targets.iterator().next();
             KitManager.ClaimResult result = KitManager.claimKit(server, target, kit.name());
             if (!result.granted()) {
-                context.getSource().sendFailure(Component.literal(
-                        target.getName().getString() + " cannot receive kit '" + kit.name() + "': " + result.message()));
+                context.getSource().sendFailure(Component.text(
+                        target.name() + " cannot receive kit '" + kit.name() + "': " + result.message()));
                 return 0;
             }
-            target.sendSystemMessage(Component.literal("You received kit '" + kit.name() + "'."));
-            context.getSource().sendSuccess(() -> Component.literal(
-                    "Gave kit '" + kit.name() + "' to " + target.getName().getString() + "."), true);
+            target.sendMessage(Component.text("You received kit '" + kit.name() + "'."));
+            context.getSource().sendSuccess(Component.text(
+                    "Gave kit '" + kit.name() + "' to " + target.name() + "."), true);
             return 1;
         }
 
         int granted = 0;
         int skipped = 0;
-        for (ServerPlayer target : targets) {
+        for (SyrupPlayer target : targets) {
             KitManager.ClaimResult result = KitManager.claimKit(server, target, kit.name());
             if (result.granted()) {
                 granted++;
-                target.sendSystemMessage(Component.literal("You received kit '" + kit.name() + "'."));
+                target.sendMessage(Component.text("You received kit '" + kit.name() + "'."));
             } else {
                 skipped++;
             }
         }
         if (granted == 0) {
-            context.getSource().sendFailure(Component.literal(
+            context.getSource().sendFailure(Component.text(
                     "No players were eligible to receive kit '" + kit.name() + "'."));
             return 0;
         }
-        int finalGranted = granted;
-        int finalSkipped = skipped;
-        String summary = finalSkipped > 0
-                ? "Gave kit '" + kit.name() + "' to " + finalGranted + " player(s) ("
-                        + finalSkipped + " skipped due to cooldown or prior claim)."
-                : "Gave kit '" + kit.name() + "' to " + finalGranted + " player(s).";
-        context.getSource().sendSuccess(() -> Component.literal(summary), true);
-        return finalGranted;
+        String summary = skipped > 0
+                ? "Gave kit '" + kit.name() + "' to " + granted + " player(s) ("
+                        + skipped + " skipped due to cooldown or prior claim)."
+                : "Gave kit '" + kit.name() + "' to " + granted + " player(s).";
+        context.getSource().sendSuccess(Component.text(summary), true);
+        return granted;
     }
 
-    private static int resetKitAll(CommandContext<CommandSourceStack> context, String name) {
+    private static int resetKitAll(CommandContext<SyrupCommandSource> context, String name) {
         Optional<KitDefinition> kitOpt = KitManager.getKit(name);
         if (kitOpt.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Kit '" + name + "' was not found."));
+            context.getSource().sendFailure(Component.text("Kit '" + name + "' was not found."));
             return 0;
         }
         String kitName = kitOpt.get().name();
-        int cleared = KitManager.resetKitForAll(context.getSource().getServer(), kitName);
+        int cleared = KitManager.resetKitForAll(context.getSource().server(), kitName);
         if (cleared < 0) {
-            context.getSource().sendFailure(Component.literal("Could not save kit reset."));
+            context.getSource().sendFailure(Component.text("Could not save kit reset."));
             return 0;
         }
-        context.getSource().sendSuccess(() -> Component.literal(
+        context.getSource().sendSuccess(Component.text(
                 "Reset kit '" + kitName + "' for " + cleared + " player(s)."), true);
         return 1;
     }
 
-    private static int resetKitPlayer(CommandContext<CommandSourceStack> context, String name, String playerInput) {
+    private static int resetKitPlayer(CommandContext<SyrupCommandSource> context, String name, String playerInput) {
         Optional<KitDefinition> kitOpt = KitManager.getKit(name);
         if (kitOpt.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Kit '" + name + "' was not found."));
+            context.getSource().sendFailure(Component.text("Kit '" + name + "' was not found."));
             return 0;
         }
-        MinecraftServer server = context.getSource().getServer();
+        SyrupServer server = context.getSource().server();
         Optional<TargetPlayer> targetOpt = resolvePlayer(server, playerInput);
         if (targetOpt.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            context.getSource().sendFailure(Component.text("Player '" + playerInput + "' was not found."));
             return 0;
         }
         TargetPlayer target = targetOpt.get();
         String kitName = kitOpt.get().name();
         boolean cleared = KitManager.resetKitForPlayer(server, kitName, target.id());
         if (!cleared) {
-            context.getSource().sendSuccess(() -> Component.literal(
+            context.getSource().sendSuccess(Component.text(
                     target.name() + " had no recorded claim for kit '" + kitName + "'."), false);
             return 1;
         }
-        context.getSource().sendSuccess(() -> Component.literal(
+        context.getSource().sendSuccess(Component.text(
                 "Reset kit '" + kitName + "' for " + target.name() + "."), true);
         return 1;
     }
 
-    private static int setCooldown(CommandContext<CommandSourceStack> context, String name, String cooldownArg) {
+    private static int setCooldown(CommandContext<SyrupCommandSource> context, String name, String cooldownArg) {
         Optional<KitDefinition> kitOpt = KitManager.getKit(name);
         if (kitOpt.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Kit '" + name + "' was not found."));
+            context.getSource().sendFailure(Component.text("Kit '" + name + "' was not found."));
             return 0;
         }
         Optional<Long> cooldownSeconds = parseCooldownSeconds(cooldownArg);
         if (cooldownSeconds.isEmpty()) {
-            context.getSource().sendFailure(Component.literal(
+            context.getSource().sendFailure(Component.text(
                     "Invalid cooldown '" + cooldownArg + "'. Use once, 0, seconds, or a duration like 1h or 7d."));
             return 0;
         }
         String kitName = kitOpt.get().name();
-        if (!KitManager.setCooldown(context.getSource().getServer(), kitName, cooldownSeconds.get())) {
-            context.getSource().sendFailure(Component.literal("Could not update kit '" + kitName + "'."));
+        if (!KitManager.setCooldown(context.getSource().server(), kitName, cooldownSeconds.get())) {
+            context.getSource().sendFailure(Component.text("Could not update kit '" + kitName + "'."));
             return 0;
         }
-        context.getSource().sendSuccess(() -> Component.literal(
+        context.getSource().sendSuccess(Component.text(
                 "Updated cooldown for kit '" + kitName + "' to "
                         + KitManager.formatCooldown(cooldownSeconds.get()) + "."), true);
         return 1;
     }
 
-    private static int setAutoGrant(CommandContext<CommandSourceStack> context, String name, boolean enabled) {
+    private static int setAutoGrant(CommandContext<SyrupCommandSource> context, String name, boolean enabled) {
         Optional<KitDefinition> kitOpt = KitManager.getKit(name);
         if (kitOpt.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Kit '" + name + "' was not found."));
+            context.getSource().sendFailure(Component.text("Kit '" + name + "' was not found."));
             return 0;
         }
         String kitName = kitOpt.get().name();
-        if (!KitManager.setAutoGrant(context.getSource().getServer(), kitName, enabled)) {
-            context.getSource().sendFailure(Component.literal("Could not update kit '" + kitName + "'."));
+        if (!KitManager.setAutoGrant(context.getSource().server(), kitName, enabled)) {
+            context.getSource().sendFailure(Component.text("Could not update kit '" + kitName + "'."));
             return 0;
         }
         String state = enabled ? "enabled" : "disabled";
-        context.getSource().sendSuccess(() -> Component.literal(
+        context.getSource().sendSuccess(Component.text(
                 "Auto-grant on join " + state + " for kit '" + kitName + "'."), true);
         return 1;
     }
 
-    private static int claimKit(CommandContext<CommandSourceStack> context, String name) {
-        ServerPlayer player = context.getSource().getPlayer();
-        if (player == null) {
-            context.getSource().sendFailure(Component.literal("Only a player can claim a kit."));
+    private static int claimKit(CommandContext<SyrupCommandSource> context, String name) {
+        Optional<SyrupPlayer> maybePlayer = context.getSource().player();
+        if (maybePlayer.isEmpty()) {
+            context.getSource().sendFailure(Component.text("Only a player can claim a kit."));
             return 0;
         }
         Optional<KitDefinition> kitOpt = KitManager.getKit(name);
         if (kitOpt.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Kit '" + name + "' was not found."));
+            context.getSource().sendFailure(Component.text("Kit '" + name + "' was not found."));
             return 0;
         }
         String canonicalName = kitOpt.get().name();
         if (!canClaimKit(context.getSource(), canonicalName)) {
-            context.getSource().sendFailure(Component.literal(
+            context.getSource().sendFailure(Component.text(
                     "You do not have permission to claim kit '" + canonicalName + "'."));
             return 0;
         }
-        KitManager.ClaimResult result = KitManager.claimKit(context.getSource().getServer(), player, canonicalName);
+        KitManager.ClaimResult result = KitManager.claimKit(
+                context.getSource().server(), maybePlayer.get(), canonicalName);
         if (!result.granted()) {
-            context.getSource().sendFailure(Component.literal(result.message()));
+            context.getSource().sendFailure(Component.text(result.message()));
             return 0;
         }
-        context.getSource().sendSuccess(() -> Component.literal(result.message()), false);
+        context.getSource().sendSuccess(Component.text(result.message()), false);
         return 1;
     }
 
-    private static boolean canClaimKit(CommandSourceStack source, String kitName) {
+    private static boolean canClaimKit(SyrupCommandSource source, String kitName) {
         boolean defaultAllowed = !SyrupEssentialsConfig.get().kits().requirePerKitPermission();
         String sanitized = sanitizePermissionSegment(kitName);
-        try {
-            return Platform.INSTANCE.commandPermission("syrup_essentials", "give_me_kit." + sanitized, defaultAllowed)
-                    .test(source);
-        } catch (RuntimeException ignored) {
-            if (defaultAllowed) {
-                return true;
-            }
-            return Platform.INSTANCE.commandPermission("syrup_essentials", "command.kit", false).test(source);
-        }
+        SyrupCommandRegistrar.Access fallback = defaultAllowed
+                ? SyrupCommandRegistrar.Access.EVERYONE
+                : SyrupCommandRegistrar.Access.GAME_MASTERS;
+        return source.hasPermission("syrup_essentials.give_me_kit." + sanitized, fallback);
     }
 
     private static String sanitizePermissionSegment(String name) {
@@ -468,25 +456,18 @@ public final class KitCommands {
         return Optional.empty();
     }
 
-    private static Optional<TargetPlayer> resolvePlayer(MinecraftServer server, String input) {
-        for (ServerPlayer online : server.getPlayerList().getPlayers()) {
-            String name = online.getName().getString();
-            if (name.equalsIgnoreCase(input)) {
-                return Optional.of(new TargetPlayer(online.getUUID(), name));
-            }
+    private static Optional<TargetPlayer> resolvePlayer(SyrupServer server, String input) {
+        Optional<SyrupPlayer> online = server.player(input);
+        if (online.isPresent()) {
+            SyrupPlayer player = online.get();
+            return Optional.of(new TargetPlayer(player.uuid(), player.name()));
         }
         try {
             UUID parsed = UUID.fromString(input);
             return Optional.of(new TargetPlayer(parsed, parsed.toString()));
         } catch (IllegalArgumentException ignored) {
         }
-        //? if >=1.21.11 {
-        /*return server.services().nameToIdCache().get(input)
-                .map(profile -> new TargetPlayer(profile.id(), profile.name()));
-        *///?} else {
-        var cache = server.getProfileCache();
-        return cache == null ? Optional.empty() : cache.get(input)
-                .map(profile -> new TargetPlayer(profile.getId(), profile.getName()));
-        //?}
+        return server.cachedProfile(input)
+                .map(profile -> new TargetPlayer(profile.uuid(), profile.name()));
     }
 }

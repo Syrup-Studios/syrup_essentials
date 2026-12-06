@@ -2,335 +2,230 @@ package net.syrupstudios.syrupessentials.commands;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import com.mojang.logging.LogUtils;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.commands.arguments.DimensionArgument;
-import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.commands.arguments.UuidArgument;
-import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.storage.LevelResource;
-import net.minecraft.world.phys.Vec3;
-import net.syrupstudios.syruplibrary.teleport.TeleportTarget;
-import net.syrupstudios.syruplibrary.command.SyrupCommands;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.data.WorldData;
 import net.syrupstudios.syrupessentials.util.CommandUtil;
 import net.syrupstudios.syrupessentials.util.DataManager;
 import net.syrupstudios.syrupessentials.util.TeleportManager;
+import net.syrupstudios.syruplibrary.api.command.SyrupArguments;
+import net.syrupstudios.syruplibrary.api.command.SyrupCommandBuilders;
+import net.syrupstudios.syruplibrary.api.command.SyrupCommandRegistrar;
+import net.syrupstudios.syruplibrary.api.command.SyrupCommandSource;
+import net.syrupstudios.syruplibrary.api.command.SyrupSuggestions;
+import net.syrupstudios.syruplibrary.api.entity.SyrupPlayer;
+import net.syrupstudios.syruplibrary.api.server.SyrupServer;
+import net.syrupstudios.syruplibrary.api.world.SyrupLocation;
+import net.syrupstudios.syruplibrary.libs.kyori.adventure.text.Component;
 import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import static net.syrupstudios.syrupessentials.util.TeleportManager.teleportPlayer;
-
 public class TeleportCommands {
-    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final Logger LOGGER = LoggerFactory.getLogger("Syrup Essentials");
 
-    public static void register(SyrupCommands.Registrar registrar) {
+    public static void register(SyrupCommandRegistrar registrar) {
         boolean registerToNamespace = SyrupEssentialsConfig.get().registerToNamespace();
         CommandUtil.setNamespaced(registerToNamespace);
 
-        registrar.command("tpa", SyrupCommands.Access.EVERYONE,
+        registrar.command("tpa", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().tpa().enabled(),
-                command -> command.then(Commands.argument("player", EntityArgument.player())
+                command -> command.then(SyrupCommandBuilders.argument("player", SyrupArguments.player())
                         .executes(TeleportCommands::tpa)));
 
-        registrar.command("tpaccept", SyrupCommands.Access.EVERYONE,
+        registrar.command("tpaccept", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().tpa().enabled(),
-                command -> command.then(Commands.argument("UUID", UuidArgument.uuid())
+                command -> command.then(SyrupCommandBuilders.argument("UUID", SyrupArguments.uuid())
                         .executes(TeleportCommands::tpaAcceptPlayerUUID))
-                        .then(Commands.argument("player", EntityArgument.player())
+                        .then(SyrupCommandBuilders.argument("player", SyrupArguments.player())
                                 .executes(TeleportCommands::tpaAcceptPlayer))
                         .executes(TeleportCommands::tpaAccept));
 
-        registrar.command("tpdeny", SyrupCommands.Access.EVERYONE,
+        registrar.command("tpdeny", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().tpa().enabled(),
-                command -> command.then(Commands.argument("UUID", UuidArgument.uuid())
+                command -> command.then(SyrupCommandBuilders.argument("UUID", SyrupArguments.uuid())
                         .executes(TeleportCommands::tpaDenyPlayerUUID))
-                        .then(Commands.argument("player", EntityArgument.player())
+                        .then(SyrupCommandBuilders.argument("player", SyrupArguments.player())
                                 .executes(TeleportCommands::tpaDenyPlayer))
                         .executes(TeleportCommands::tpaDeny));
 
-        registrar.command("home", SyrupCommands.Access.EVERYONE,
+        registrar.command("home", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
-                command -> command.then(Commands.argument("home_name", StringArgumentType.string())
+                command -> command.then(SyrupCommandBuilders.argument("home_name", StringArgumentType.string())
                         .suggests(TeleportCommands::suggestHomes)
                         .executes(TeleportCommands::namedHome))
                         .executes(TeleportCommands::home));
 
-        registrar.command("listhomes", SyrupCommands.Access.EVERYONE,
+        registrar.command("listhomes", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
                 command -> command.executes(TeleportCommands::listHomes));
 
-        registrar.command("delhome", SyrupCommands.Access.EVERYONE,
+        registrar.command("delhome", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
-                command -> command.then(Commands.argument("home_name", StringArgumentType.string())
+                command -> command.then(SyrupCommandBuilders.argument("home_name", StringArgumentType.string())
                         .suggests(TeleportCommands::suggestHomes)
                         .executes(TeleportCommands::delHome))
                         .executes(TeleportCommands::delDefaultHome));
 
-        registrar.command("sethome", SyrupCommands.Access.EVERYONE,
+        registrar.command("sethome", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
-                command -> command.then(Commands.argument("home_name", StringArgumentType.string())
+                command -> command.then(SyrupCommandBuilders.argument("home_name", StringArgumentType.string())
                         .executes(TeleportCommands::setHome))
                         .executes(TeleportCommands::setDefaultHome));
 
-        registrar.command("homefor", SyrupCommands.Access.GAME_MASTERS,
+        registrar.command("homefor", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
-                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                command -> command.then(SyrupCommandBuilders.argument("player", StringArgumentType.word())
                         .suggests(TeleportCommands::suggestOnlinePlayerNames)
                         .executes(context -> homeFor(context, StringArgumentType.getString(context, "player"), null))
-                        .then(Commands.argument("home_name", StringArgumentType.string())
+                        .then(SyrupCommandBuilders.argument("home_name", StringArgumentType.string())
                                 .suggests(TeleportCommands::suggestHomesFor)
                                 .executes(context -> homeFor(
                                         context,
                                         StringArgumentType.getString(context, "player"),
                                         StringArgumentType.getString(context, "home_name"))))));
 
-        registrar.command("sethomefor", SyrupCommands.Access.GAME_MASTERS,
+        registrar.command("sethomefor", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
-                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                command -> command.then(SyrupCommandBuilders.argument("player", StringArgumentType.word())
                         .suggests(TeleportCommands::suggestOnlinePlayerNames)
                         .executes(context -> setHomeFor(context, StringArgumentType.getString(context, "player"), "home"))
-                        .then(Commands.argument("home_name", StringArgumentType.string())
+                        .then(SyrupCommandBuilders.argument("home_name", StringArgumentType.string())
                                 .executes(context -> setHomeFor(
                                         context,
                                         StringArgumentType.getString(context, "player"),
                                         StringArgumentType.getString(context, "home_name"))))));
 
-        registrar.command("delhomefor", SyrupCommands.Access.GAME_MASTERS,
+        registrar.command("delhomefor", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
-                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                command -> command.then(SyrupCommandBuilders.argument("player", StringArgumentType.word())
                         .suggests(TeleportCommands::suggestOnlinePlayerNames)
                         .executes(context -> delHomeFor(context, StringArgumentType.getString(context, "player"), null))
-                        .then(Commands.argument("home_name", StringArgumentType.string())
+                        .then(SyrupCommandBuilders.argument("home_name", StringArgumentType.string())
                                 .suggests(TeleportCommands::suggestHomesFor)
                                 .executes(context -> delHomeFor(
                                         context,
                                         StringArgumentType.getString(context, "player"),
                                         StringArgumentType.getString(context, "home_name"))))));
 
-        registrar.command("listhomesfor", SyrupCommands.Access.GAME_MASTERS,
+        registrar.command("listhomesfor", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().teleportation().home().enabled(),
-                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                command -> command.then(SyrupCommandBuilders.argument("player", StringArgumentType.word())
                         .suggests(TeleportCommands::suggestOnlinePlayerNames)
                         .executes(context -> listHomesFor(context, StringArgumentType.getString(context, "player")))));
 
-        registrar.command("warp", SyrupCommands.Access.EVERYONE,
+        registrar.command("warp", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().warp().enabled(),
-                command -> command.then(Commands.argument("warp_name", StringArgumentType.string())
+                command -> command.then(SyrupCommandBuilders.argument("warp_name", StringArgumentType.string())
                         .suggests(TeleportCommands::suggestWarps)
                         .executes(TeleportCommands::warp)));
 
-        registrar.command("setwarp", SyrupCommands.Access.GAME_MASTERS,
+        registrar.command("setwarp", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().teleportation().warp().enabled(),
-                command -> command.then(Commands.argument("warp_name", StringArgumentType.string())
+                command -> command.then(SyrupCommandBuilders.argument("warp_name", StringArgumentType.string())
                         .executes(TeleportCommands::setWarp)));
 
-        registrar.command("teleport_last", SyrupCommands.Access.GAME_MASTERS,
-                source -> SyrupEssentialsConfig.get().teleportation().teleportLast().enabled(),
-                command -> command.then(Commands.argument("player", StringArgumentType.word())
-                        .suggests(TeleportCommands::suggestOnlinePlayerNames)
-                        .executes(TeleportCommands::teleportLast)));
-
-        registrar.command("delwarp", SyrupCommands.Access.GAME_MASTERS,
+        registrar.command("delwarp", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().teleportation().warp().enabled(),
-                command -> command.then(Commands.argument("warp_name", StringArgumentType.string())
+                command -> command.then(SyrupCommandBuilders.argument("warp_name", StringArgumentType.string())
                         .suggests(TeleportCommands::suggestWarps)
                         .executes(TeleportCommands::delWarp)));
 
-        registrar.command("tpx", SyrupCommands.Access.GAME_MASTERS,
-                source -> SyrupEssentialsConfig.get().teleportation().tpx().enabled(),
-                command -> command.then(Commands.argument("dimension", DimensionArgument.dimension())
-                        .executes(TeleportCommands::tpx)));
-
-        registrar.command("listwarps", SyrupCommands.Access.EVERYONE,
+        registrar.command("listwarps", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().warp().enabled(),
                 command -> command.executes(TeleportCommands::listWarps));
 
-        registrar.command("back", SyrupCommands.Access.EVERYONE,
+        registrar.command("back", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().back().enabled(),
                 command -> command.executes(TeleportCommands::back));
 
-        registrar.command("spawn", SyrupCommands.Access.EVERYONE,
+        registrar.command("spawn", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().spawn().enabled(),
                 command -> command.executes(TeleportCommands::spawn));
 
-        registrar.command("tpahere", SyrupCommands.Access.EVERYONE,
+        registrar.command("tpahere", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().tpa().enabled(),
-                command -> command.then(Commands.argument("player", EntityArgument.player())
+                command -> command.then(SyrupCommandBuilders.argument("player", SyrupArguments.player())
                         .executes(TeleportCommands::tpahere)));
 
-        registrar.command("jump", SyrupCommands.Access.GAME_MASTERS,
+        registrar.command("teleport_last", SyrupCommandRegistrar.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().teleportation().teleportLast().enabled(),
+                command -> command.then(SyrupCommandBuilders.argument("player", StringArgumentType.word())
+                        .suggests(TeleportCommands::suggestOnlinePlayerNames)
+                        .executes(TeleportCommands::teleportLast)));
+
+        registrar.command("tpx", SyrupCommandRegistrar.Access.GAME_MASTERS,
+                source -> SyrupEssentialsConfig.get().teleportation().tpx().enabled(),
+                command -> command.then(SyrupCommandBuilders.argument("dimension", SyrupArguments.dimension())
+                        .executes(TeleportCommands::tpx)));
+
+        registrar.command("jump", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().teleportation().jump().enabled(),
                 command -> command.executes(TeleportCommands::jump));
 
-        registrar.command("rtp", SyrupCommands.Access.EVERYONE,
+        registrar.command("rtp", SyrupCommandRegistrar.Access.EVERYONE,
                 source -> SyrupEssentialsConfig.get().teleportation().rtp().enabled(),
                 command -> command.executes(TeleportCommands::rtp));
     }
 
+    private static SyrupPlayer requirePlayer(SyrupCommandSource source) {
+        return source.player().orElseThrow(() -> new IllegalStateException("Only a player can use this command."));
+    }
+
+    /** Sends feedback to the source. */
+    private static void success(SyrupCommandSource source, String message) {
+        source.sendSuccess(Component.text(message), false);
+    }
+
+    /** Sends a failure to a player as a plain system message. Other sources get a failure message. */
+    private static void failure(SyrupCommandSource source, String message) {
+        Optional<SyrupPlayer> player = source.player();
+        if (player.isPresent()) {
+            player.get().sendMessage(Component.text(message));
+        } else {
+            source.sendFailure(Component.text(message));
+        }
+    }
+
     private static int runPlayerTeleport(
-            CommandContext<CommandSourceStack> context,
+            SyrupCommandSource source,
+            SyrupPlayer player,
             TeleportManager.TeleportType type,
-            TeleportTarget initialTarget,
-            Supplier<Optional<TeleportTarget>> targetSupplier,
+            SyrupLocation initialTarget,
+            Supplier<Optional<SyrupLocation>> targetSupplier,
             boolean addToHistory,
-            Consumer<TeleportTarget> onSuccess
-    ) throws CommandSyntaxException {
-        ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
+            Consumer<SyrupLocation> onSuccess
+    ) {
         Optional<String> blocked = TeleportManager.checkOriginAndDestination(
-                serverPlayer, type, initialTarget.dimension());
+                player, type, initialTarget.dimension());
         if (blocked.isPresent()) {
-            context.getSource().sendFailure(Component.literal(blocked.get()));
+            source.sendFailure(Component.text(blocked.get()));
             return 0;
         }
         return TeleportManager.scheduleTeleport(
-                context.getSource(), serverPlayer, type, targetSupplier, addToHistory, onSuccess
+                player, type, targetSupplier, addToHistory, onSuccess
         ) ? 1 : 0;
     }
 
-    private static int rtp(CommandContext<CommandSourceStack> context) {
+    private static int spawn(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
         try {
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            ServerLevel level = (ServerLevel) serverPlayer.level();
-            if (!TeleportManager.isRtpAllowed(level.dimension())) {
-                context.getSource().sendFailure(Component.literal(
-                        "Random teleportation is not allowed in " + TeleportManager.dimensionId(level.dimension()) + "."));
-                return 0;
-            }
-            if (TeleportManager.hasPendingWarmup(serverPlayer.getUUID())) {
-                context.getSource().sendFailure(Component.literal("You already have a teleport in progress."));
-                return 0;
-            }
-            long remaining = TeleportManager.getRemainingCooldownSeconds(
-                    serverPlayer.getUUID(), TeleportManager.TeleportType.RTP);
-            if (remaining > 0) {
-                context.getSource().sendFailure(Component.literal(
-                        "You must wait " + remaining + "s before using /rtp again."));
-                return 0;
-            }
-            Optional<TeleportTarget> target = TeleportManager.findRandomSafeLocation(level, serverPlayer);
-            if (target.isEmpty()) {
-                context.getSource().sendFailure(Component.literal(
-                        "Could not find a safe random teleport location. Please try again."));
-                return 0;
-            }
-            TeleportTarget found = target.get();
-            return TeleportManager.scheduleTeleport(
-                    context.getSource(),
-                    serverPlayer,
-                    TeleportManager.TeleportType.RTP,
-                    () -> Optional.of(found),
-                    true,
-                    dest -> serverPlayer.sendSystemMessage(Component.literal(String.format(
-                            Locale.ROOT,
-                            "Teleported to %d, %d, %d.",
-                            (int) Math.floor(dest.position().x),
-                            (int) Math.floor(dest.position().y),
-                            (int) Math.floor(dest.position().z))))
-            ) ? 1 : 0;
-        } catch (Exception e) {
-            LOGGER.error("Error running /rtp", e);
-            context.getSource().sendFailure(Component.literal("Unable to find a random teleport location."));
-            return 0;
-        }
-    }
-
-    private static int tpx(CommandContext<CommandSourceStack> context) {
-        try{
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            teleportPlayer(
-                    new TeleportTarget(DimensionArgument.getDimension(context, "dimension").dimension(), serverPlayer.position(), 0.0f, 0.0f),
-                    serverPlayer,
-                    true
-            );
-        } catch (Exception e) {
-            LOGGER.error("Error teleporting player to other dimension", e);
-        }
-        return 0;
-    }
-
-    public static int jump(CommandContext<CommandSourceStack> context) {
-        try{
-            return TeleportManager.jump(context);
-        } catch (Exception e) {
-            LOGGER.error("Error jumping to position", e);
-        }
-        return 0;
-    }
-
-    private static int teleportLast(CommandContext<CommandSourceStack> context) {
-        try {
-            ServerPlayer caller = context.getSource().getPlayer();
-            if (caller == null) {
-                context.getSource().sendFailure(Component.literal("Only a player can use this command."));
-                return 0;
-            }
-            MinecraftServer server = context.getSource().getServer();
-            String playerInput = StringArgumentType.getString(context, "player");
-            Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
-            if (resolved.isEmpty()) {
-                context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
-                return 0;
-            }
-            HomeTargetPlayer target = resolved.get();
-            ServerPlayer onlineTarget = server.getPlayerList().getPlayer(target.id());
-            Optional<TeleportTarget> destination = Optional.empty();
-            if (onlineTarget != null) {
-                PlayerData onlineData = DataManager.getOrCreatePlayer(onlineTarget).orElse(null);
-                if (onlineData != null) {
-                    destination = onlineData.peekLocationHistory()
-                            .or(() -> Optional.ofNullable(onlineData.getLastLocation()));
-                }
-            } else {
-                destination = DataManager.getSavedPlayerData(server, target.id())
-                        .map(PlayerData::getLastLocation);
-            }
-
-            if (destination.isPresent()) {
-                teleportPlayer(destination.get(), caller, true);
-                context.getSource().sendSuccess(
-                        () -> Component.literal("Teleporting to last location of " + target.name() + "."), false);
-                return 1;
-            }
-            context.getSource().sendFailure(
-                    Component.literal("No previous location found for " + target.name() + "."));
-        } catch (Exception e) {
-            LOGGER.error("Error teleporting admin to other player's last location", e);
-        }
-        return 0;
-    }
-
-    private static int spawn(CommandContext<CommandSourceStack> context) {
-        try {
-            ServerLevel level = context.getSource().getServer().overworld();
-            BlockPos spawnPos = TeleportManager.getWorldSpawnPos(level);
-            TeleportTarget spawnTarget = new TeleportTarget(
-                    level.dimension(), Vec3.atCenterOf(spawnPos), 0.0f, 0.0f);
+            SyrupPlayer player = requirePlayer(source);
+            SyrupLocation spawnTarget = source.server().spawnLocation();
             return runPlayerTeleport(
-                    context,
+                    source,
+                    player,
                     TeleportManager.TeleportType.SPAWN,
                     spawnTarget,
                     () -> Optional.of(spawnTarget),
@@ -343,53 +238,168 @@ public class TeleportCommands {
         return 0;
     }
 
+    private static int rtp(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
+        try {
+            SyrupPlayer player = requirePlayer(source);
+            String dimension = player.location().dimension();
+            if (!TeleportManager.isRtpAllowed(dimension)) {
+                source.sendFailure(Component.text("Random teleportation is not allowed in " + dimension + "."));
+                return 0;
+            }
+            if (TeleportManager.hasPendingWarmup(player.uuid())) {
+                source.sendFailure(Component.text("You already have a teleport in progress."));
+                return 0;
+            }
+            long remaining = TeleportManager.getRemainingCooldownSeconds(
+                    player.uuid(), TeleportManager.TeleportType.RTP);
+            if (remaining > 0) {
+                source.sendFailure(Component.text("You must wait " + remaining + "s before using /rtp again."));
+                return 0;
+            }
+            Optional<SyrupLocation> target = TeleportManager.findRandomSafeLocation(player);
+            if (target.isEmpty()) {
+                source.sendFailure(Component.text("Could not find a safe random teleport location. Please try again."));
+                return 0;
+            }
+            SyrupLocation found = target.get();
+            return TeleportManager.scheduleTeleport(
+                    player,
+                    TeleportManager.TeleportType.RTP,
+                    () -> Optional.of(found),
+                    true,
+                    dest -> player.sendMessage(Component.text(String.format(
+                            Locale.ROOT,
+                            "Teleported to %d, %d, %d.",
+                            (int) Math.floor(dest.x()),
+                            (int) Math.floor(dest.y()),
+                            (int) Math.floor(dest.z()))))
+            ) ? 1 : 0;
+        } catch (Exception e) {
+            LOGGER.error("Error running /rtp", e);
+            source.sendFailure(Component.text("Unable to find a random teleport location."));
+            return 0;
+        }
+    }
+
+    private static int tpx(CommandContext<SyrupCommandSource> context) {
+        try {
+            SyrupPlayer player = requirePlayer(context.getSource());
+            String dimension = SyrupArguments.getDimension(context, "dimension");
+            SyrupLocation loc = player.location();
+            return TeleportManager.teleportPlayer(
+                    new SyrupLocation(dimension, loc.x(), loc.y(), loc.z(), 0.0f, 0.0f),
+                    player,
+                    true
+            ) ? 1 : 0;
+        } catch (Exception e) {
+            LOGGER.error("Error teleporting player to other dimension", e);
+            return 0;
+        }
+    }
+
+    private static int jump(CommandContext<SyrupCommandSource> context) {
+        try {
+            return TeleportManager.jump(context.getSource());
+        } catch (Exception e) {
+            LOGGER.error("Error jumping to position", e);
+            return 0;
+        }
+    }
+
+    private static int teleportLast(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
+        try {
+            Optional<SyrupPlayer> maybeCaller = source.player();
+            if (maybeCaller.isEmpty()) {
+                source.sendFailure(Component.text("Only a player can use this command."));
+                return 0;
+            }
+            SyrupPlayer caller = maybeCaller.get();
+            SyrupServer server = source.server();
+            String playerInput = StringArgumentType.getString(context, "player");
+            Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
+            if (resolved.isEmpty()) {
+                source.sendFailure(Component.text("Player '" + playerInput + "' was not found."));
+                return 0;
+            }
+            HomeTargetPlayer target = resolved.get();
+            Optional<SyrupPlayer> onlineTarget = server.player(target.id());
+            Optional<SyrupLocation> destination = Optional.empty();
+            if (onlineTarget.isPresent()) {
+                PlayerData onlineData = DataManager.getOrCreatePlayer(onlineTarget.get()).orElse(null);
+                if (onlineData != null) {
+                    int maxHistory = SyrupEssentialsConfig.get().teleportation().back().maxHistory();
+                    destination = onlineData.peekLocationHistory(maxHistory)
+                            .or(() -> Optional.ofNullable(onlineData.getLastLocation()));
+                }
+            } else {
+                destination = DataManager.getSavedPlayerData(server, target.id())
+                        .map(PlayerData::getLastLocation);
+            }
+
+            if (destination.isPresent()) {
+                TeleportManager.teleportPlayer(destination.get(), caller, true);
+                source.sendSuccess(Component.text("Teleporting to last location of " + target.name() + "."), false);
+                return 1;
+            }
+            source.sendFailure(Component.text("No previous location found for " + target.name() + "."));
+        } catch (Exception e) {
+            LOGGER.error("Error teleporting admin to other player's last location", e);
+        }
+        return 0;
+    }
+
     private static CompletableFuture<Suggestions> suggestHomes(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder suggestionsBuilder
     ) {
-        try{
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            player.getHomes().getDestinations().forEach((key, value) -> suggestionsBuilder.suggest(key));
+        try {
+            SyrupPlayer player = requirePlayer(context.getSource());
+            PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
+            data.getHomes().getDestinations().forEach((key, value) -> suggestionsBuilder.suggest(key));
         } catch (Exception e) {
-            LOGGER.error("Error gathering home suggestion",e);
+            LOGGER.error("Error gathering home suggestion", e);
         }
         return suggestionsBuilder.buildFuture();
     }
 
     private static CompletableFuture<Suggestions> suggestWarps(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder suggestionsBuilder
     ) {
-        try{
-            WorldData worldData = DataManager.getOrCreateWorld(context.getSource().getServer()).orElseThrow();
+        try {
+            WorldData worldData = DataManager.getOrCreateWorld(context.getSource().server()).orElseThrow();
             worldData.getWarps().getDestinations().forEach((key, value) -> suggestionsBuilder.suggest(key));
         } catch (Exception e) {
-            LOGGER.error("Error gathering warp suggestion",e);
+            LOGGER.error("Error gathering warp suggestion", e);
         }
         return suggestionsBuilder.buildFuture();
     }
 
-    private static int back(CommandContext<CommandSourceStack> context) {
+    private static int back(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
         try {
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            Optional<TeleportTarget> lastLocation = player.peekLocationHistory();
+            SyrupPlayer player = requirePlayer(source);
+            PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
+            int maxHistory = SyrupEssentialsConfig.get().teleportation().back().maxHistory();
+            Optional<SyrupLocation> lastLocation = data.peekLocationHistory(maxHistory);
 
             if (lastLocation.isPresent()) {
                 return runPlayerTeleport(
-                        context,
+                        source,
+                        player,
                         TeleportManager.TeleportType.BACK,
                         lastLocation.get(),
-                        player::peekLocationHistory,
+                        () -> data.peekLocationHistory(maxHistory),
                         false,
                         dest -> {
-                            player.popLocationHistory();
-                            serverPlayer.sendSystemMessage(Component.literal("Returned to last location"));
+                            data.popLocationHistory(maxHistory);
+                            player.sendMessage(Component.text("Returned to last location"));
                         }
                 );
             } else {
-                CommandUtil.commandFailure("No Previous location to teleport to..", context);
+                failure(source, "No Previous location to teleport to..");
             }
         } catch (Exception e) {
             LOGGER.error("Error teleporting player to last location", e);
@@ -397,210 +407,210 @@ public class TeleportCommands {
         return 0;
     }
 
-    private static int delWarp(CommandContext<CommandSourceStack> context) {
+    private static int delWarp(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
         try {
-            MinecraftServer server = context.getSource().getServer();
+            SyrupServer server = source.server();
             String warpName = context.getArgument("warp_name", String.class);
             WorldData worldData = DataManager.getOrCreateWorld(server).orElseThrow();
 
-            if(worldData.getWarps().getDestinations().containsKey(warpName)){
+            if (worldData.getWarps().getDestinations().containsKey(warpName)) {
                 worldData.deleteWarp(warpName);
-                if(worldData.getWarps().getDestinations().containsKey(warpName)){
-                    CommandUtil.commandFailure("Unable to Delete Warp", context);
+                if (worldData.getWarps().getDestinations().containsKey(warpName)) {
+                    failure(source, "Unable to Delete Warp");
                     return 0;
                 }
-                CommandUtil.commandSuccess(
-                        String.format("Successfully Removed Warp: %s", warpName), context);
+                success(source, String.format("Successfully Removed Warp: %s", warpName));
                 return 1;
             }
-        } catch (Exception e){
-            CommandUtil.commandFailure("Unable to Delete Warp", context);
+        } catch (Exception e) {
+            failure(source, "Unable to Delete Warp");
             return 0;
         }
         return 1;
     }
 
-    private static int setWarp(CommandContext<CommandSourceStack> context) {
+    private static int setWarp(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
         try {
-            MinecraftServer server = context.getSource().getServer();
+            SyrupServer server = source.server();
             String warpName = context.getArgument("warp_name", String.class);
             WorldData worldData = DataManager.getOrCreateWorld(server).orElseThrow();
-            worldData.createWarp(warpName, Objects.requireNonNull(context.getSource().getPlayer()));
-            CommandUtil.commandSuccess(
-                    String.format("Successfully Created Warp: %s", warpName), context);
+            worldData.createWarp(warpName, requirePlayer(source).location());
+            success(source, String.format("Successfully Created Warp: %s", warpName));
         } catch (Exception e) {
-            CommandUtil.commandFailure("Unable to Create Warp", context);
+            failure(source, "Unable to Create Warp");
             return 0;
         }
         return 1;
     }
 
-    private static int warp(CommandContext<CommandSourceStack> context) {
+    private static int warp(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
         try {
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
+            SyrupPlayer player = requirePlayer(source);
             String warpName = context.getArgument("warp_name", String.class);
 
-            WorldData worldData = DataManager.getOrCreateWorld(context.getSource().getServer()).orElseThrow();
-            TeleportTarget warpTarget = worldData.getWarps().getDestinations().get(warpName);
+            WorldData worldData = DataManager.getOrCreateWorld(source.server()).orElseThrow();
+            SyrupLocation warpTarget = worldData.getWarps().getDestinations().get(warpName);
             if (warpTarget != null) {
                 return runPlayerTeleport(
-                        context,
+                        source,
+                        player,
                         TeleportManager.TeleportType.WARP,
                         warpTarget,
                         () -> Optional.ofNullable(worldData.getWarps().getDestinations().get(warpName)),
                         true,
-                        dest -> serverPlayer.sendSystemMessage(Component.literal(
+                        dest -> player.sendMessage(Component.text(
                                 String.format("Warping to: %s", warpName)))
                 );
             } else {
-                CommandUtil.commandFailure(
-                        String.format("No Warps Found Named: %s", warpName), context);
+                failure(source, String.format("No Warps Found Named: %s", warpName));
                 return 0;
             }
         } catch (Exception e) {
-            CommandUtil.commandFailure("Error Occurred While Warping", context);
+            failure(source, "Error Occurred While Warping");
             return 0;
         }
     }
 
-    private static int listWarps(CommandContext<CommandSourceStack> context) {
-        try{
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            DataManager.getOrCreateWorld(
-                    context.getSource().getServer()).orElseThrow()
+    private static int listWarps(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
+        try {
+            SyrupPlayer player = requirePlayer(source);
+            DataManager.getOrCreateWorld(source.server()).orElseThrow()
                     .getWarps()
                     .getDestinations()
                     .keySet()
-                    .forEach(w -> serverPlayer.sendSystemMessage(Component.literal(w)));
+                    .forEach(w -> player.sendMessage(Component.text(w)));
         } catch (Exception e) {
-            CommandUtil.commandFailure("Error Occurred While Listing Warps", context);
+            failure(source, "Error Occurred While Listing Warps");
             return 0;
         }
         return 1;
     }
 
-    private static int setDefaultHome(CommandContext<CommandSourceStack> context) {
-        try{
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            if (!canSetHome(serverPlayer, player, "home", context)) {
+    private static int setDefaultHome(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
+        try {
+            SyrupPlayer player = requirePlayer(source);
+            PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
+            if (!canSetHome(source, player, data, "home")) {
                 return 0;
             }
-            player.addHome("home", serverPlayer);
-            CommandUtil.commandSuccess("Successfully set home", context);
+            data.addHome("home", player.location());
+            success(source, "Successfully set home");
             return 1;
         } catch (Exception e) {
-            CommandUtil.commandFailure("Unable to Set Home", context);
+            failure(source, "Unable to Set Home");
             return 0;
         }
     }
 
-    private static int setHome(CommandContext<CommandSourceStack> context) {
-        try{
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
+    private static int setHome(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
+        try {
+            SyrupPlayer player = requirePlayer(source);
             String homeName = context.getArgument("home_name", String.class);
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            if (!canSetHome(serverPlayer, player, homeName, context)) {
+            PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
+            if (!canSetHome(source, player, data, homeName)) {
                 return 0;
             }
-            player.addHome(homeName, serverPlayer);
-            CommandUtil.commandSuccess(
-                    String.format("Successfully added home: %s", homeName), context);
-        }
-        catch (Exception e){
-            CommandUtil.commandFailure("Unable to Set Home", context);
+            data.addHome(homeName, player.location());
+            success(source, String.format("Successfully added home: %s", homeName));
+        } catch (Exception e) {
+            failure(source, "Unable to Set Home");
             LOGGER.error("Error occurred while trying to set home: {}", e.toString());
         }
         return 1;
     }
 
     private static boolean canSetHome(
-            ServerPlayer serverPlayer,
-            PlayerData player,
-            String homeName,
-            CommandContext<CommandSourceStack> context
+            SyrupCommandSource source,
+            SyrupPlayer player,
+            PlayerData data,
+            String homeName
     ) {
-        if (TeleportManager.isSetHomeBlocked(serverPlayer.level().dimension())) {
-            context.getSource().sendFailure(Component.literal(
-                    "You cannot set homes in " + TeleportManager.dimensionId(serverPlayer.level().dimension()) + "."));
+        String dimension = player.location().dimension();
+        if (TeleportManager.isSetHomeBlocked(dimension)) {
+            source.sendFailure(Component.text("You cannot set homes in " + dimension + "."));
             return false;
         }
         int maximumHomes = SyrupEssentialsConfig.get().teleportation().home().maxHomes();
         String normalizedName = homeName.toLowerCase(Locale.ROOT);
-        boolean replacingExistingHome = player.getHomes().getDestinations().containsKey(normalizedName);
+        boolean replacingExistingHome = data.getHomes().getDestinations().containsKey(normalizedName);
 
         if (!replacingExistingHome && maximumHomes >= 0
-                && player.getHomes().getDestinations().size() >= maximumHomes) {
-            CommandUtil.commandFailure("You have reached the maximum of " + maximumHomes + " homes.", context);
+                && data.getHomes().getDestinations().size() >= maximumHomes) {
+            failure(source, "You have reached the maximum of " + maximumHomes + " homes.");
             return false;
         }
         return true;
     }
 
-    private static int listHomes(CommandContext<CommandSourceStack> context) {
-        try{
-            CommandUtil.commandSuccess(
-                    DataManager.getOrCreatePlayer(context.getSource().getPlayerOrException())
-                            .orElseThrow()
-                            .getHomes()
-                            .listNames(),
-                    context
-            );
-
-        }
-        catch (Exception e) {
-           CommandUtil.commandFailure("Unable To List Homes", context);
+    private static int listHomes(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
+        try {
+            success(source, DataManager.getOrCreatePlayer(requirePlayer(source))
+                    .orElseThrow()
+                    .getHomes()
+                    .listNames());
+        } catch (Exception e) {
+            failure(source, "Unable To List Homes");
         }
         return 1;
     }
 
-    private static int delDefaultHome(CommandContext<CommandSourceStack> context) {
-        try{
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            Map<String, TeleportTarget> homes = player.getHomes().getDestinations();
+    private static int delDefaultHome(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
+        try {
+            SyrupPlayer player = requirePlayer(source);
+            PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
+            Map<String, SyrupLocation> homes = data.getHomes().getDestinations();
 
-            if(homes.size() == 1){
-                player.getHomes().getDestinations().clear();
-                CommandUtil.commandSuccess("Successfully removed home.", context);
+            if (homes.size() == 1) {
+                homes.clear();
+                data.triggerUpdate();
+                success(source, "Successfully removed home.");
                 return 1;
             }
-            CommandUtil.commandFailure("Please specify which home to delete. /delhome (name of home here)", context);
+            failure(source, "Please specify which home to delete. /delhome (name of home here)");
         } catch (Exception e) {
-            CommandUtil.commandFailure("Unable to delete home", context);
+            failure(source, "Unable to delete home");
             LOGGER.error("Error deleting default home: {}", e.toString());
         }
         return 0;
     }
 
-    private static int delHome(CommandContext<CommandSourceStack> context) {
+    private static int delHome(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
         try {
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            Map<String, TeleportTarget> homes = player.getHomes().getDestinations();
+            SyrupPlayer player = requirePlayer(source);
+            PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
+            Map<String, SyrupLocation> homes = data.getHomes().getDestinations();
             String homeName = context.getArgument("home_name", String.class);
-            if(!homes.containsKey(homeName)){
-                CommandUtil.commandFailure("No home saved with name: "+homeName, context);
+            if (!homes.containsKey(homeName)) {
+                failure(source, "No home saved with name: " + homeName);
                 return 0;
             }
-            player.removeHome(homeName);
+            data.removeHome(homeName);
 
-            if(player.getHomes().getDestinations().containsKey(homeName)){
-                CommandUtil.commandFailure("Unable to delete home", context);
+            if (data.getHomes().getDestinations().containsKey(homeName)) {
+                failure(source, "Unable to delete home");
                 return 0;
             }
-            CommandUtil.commandSuccess("Successfully removed home with name: "+homeName, context);
-            player.triggerUpdate();
+            success(source, "Successfully removed home with name: " + homeName);
+            data.triggerUpdate();
             return 1;
-        } catch (Exception e){
-            CommandUtil.commandFailure("Unable to delete home", context);
+        } catch (Exception e) {
+            failure(source, "Unable to delete home");
             LOGGER.error("Error occurred while deleting a player home: ", e);
         }
         return 0;
     }
 
-    private static Optional<TeleportTarget> resolveDefaultHomeTarget(PlayerData player) {
-        Map<String, TeleportTarget> homes = player.getHomes().getDestinations();
+    private static Optional<SyrupLocation> resolveDefaultHomeTarget(PlayerData player) {
+        Map<String, SyrupLocation> homes = player.getHomes().getDestinations();
         if (homes.size() == 1) {
             return Optional.of(homes.get(homes.keySet().iterator().next()));
         }
@@ -611,22 +621,22 @@ public class TeleportCommands {
     }
 
     private static CompletableFuture<Suggestions> suggestOnlinePlayerNames(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder builder
     ) {
-        List<String> names = context.getSource().getServer().getPlayerList().getPlayers().stream()
-                .map(player -> player.getName().getString())
+        List<String> names = context.getSource().server().onlinePlayers().stream()
+                .map(SyrupPlayer::name)
                 .toList();
-        return SharedSuggestionProvider.suggest(names, builder);
+        return SyrupSuggestions.suggest(names, builder);
     }
 
     private static CompletableFuture<Suggestions> suggestHomesFor(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder builder
     ) {
         try {
             String playerInput = StringArgumentType.getString(context, "player");
-            MinecraftServer server = context.getSource().getServer();
+            SyrupServer server = context.getSource().server();
             Optional<HomeTargetPlayer> target = resolveHomeTarget(server, playerInput);
             if (target.isEmpty()) {
                 return builder.buildFuture();
@@ -635,30 +645,30 @@ public class TeleportCommands {
             if (data.isEmpty()) {
                 return builder.buildFuture();
             }
-            return SharedSuggestionProvider.suggest(data.get().getHomes().getDestinations().keySet(), builder);
+            return SyrupSuggestions.suggest(data.get().getHomes().getDestinations().keySet(), builder);
         } catch (Exception ignored) {
             return builder.buildFuture();
         }
     }
 
-    private static Optional<HomeTargetPlayer> resolveHomeTarget(MinecraftServer server, String input) {
-        for (ServerPlayer online : server.getPlayerList().getPlayers()) {
-            String name = online.getName().getString();
+    private static Optional<HomeTargetPlayer> resolveHomeTarget(SyrupServer server, String input) {
+        for (SyrupPlayer online : server.onlinePlayers()) {
+            String name = online.name();
             if (name.equalsIgnoreCase(input)) {
-                return Optional.of(new HomeTargetPlayer(online.getUUID(), name));
+                return Optional.of(new HomeTargetPlayer(online.uuid(), name));
             }
         }
         try {
             UUID parsedId = UUID.fromString(input);
-            ServerPlayer online = server.getPlayerList().getPlayer(parsedId);
-            if (online != null) {
-                return Optional.of(new HomeTargetPlayer(parsedId, online.getName().getString()));
+            Optional<SyrupPlayer> online = server.player(parsedId);
+            if (online.isPresent()) {
+                return Optional.of(new HomeTargetPlayer(parsedId, online.get().name()));
             }
             Optional<PlayerData> saved = DataManager.getSavedPlayerData(server, parsedId);
             if (saved.isPresent()) {
                 return Optional.of(new HomeTargetPlayer(parsedId, saved.get().getPlayerName()));
             }
-            if (isKnownPlayerFile(server, parsedId)) {
+            if (server.hasPlayerData(parsedId)) {
                 return Optional.of(new HomeTargetPlayer(parsedId, parsedId.toString()));
             }
             return Optional.empty();
@@ -669,55 +679,46 @@ public class TeleportCommands {
         if (cached.isPresent()) {
             HomeTargetPlayer found = cached.get();
             if (DataManager.getSavedPlayerData(server, found.id()).isPresent()
-                    || isKnownPlayerFile(server, found.id())) {
+                    || server.hasPlayerData(found.id())) {
                 return Optional.of(found);
             }
         }
         return Optional.empty();
     }
 
-    private static Optional<HomeTargetPlayer> findCachedHomeProfile(MinecraftServer server, String input) {
-        //? if >=1.21.11 {
-        /*return server.services().nameToIdCache().get(input)
-                .map(profile -> new HomeTargetPlayer(profile.id(), profile.name()));
-        *///?} else {
-        var cache = server.getProfileCache();
-        return cache == null ? Optional.empty() : cache.get(input)
-                .map(profile -> new HomeTargetPlayer(profile.getId(), profile.getName()));
-        //?}
+    /** Looks up a cached player profile by name. */
+    private static Optional<HomeTargetPlayer> findCachedHomeProfile(SyrupServer server, String input) {
+        return server.cachedProfile(input).map(profile -> new HomeTargetPlayer(profile.uuid(), profile.name()));
     }
 
-    private static boolean isKnownPlayerFile(MinecraftServer server, UUID playerId) {
-        return Files.exists(server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(playerId + ".dat"));
-    }
-
-    private static int homeFor(CommandContext<CommandSourceStack> context, String playerInput, String requestedName) {
-        ServerPlayer caller = context.getSource().getPlayer();
+    private static int homeFor(CommandContext<SyrupCommandSource> context, String playerInput, String requestedName) {
+        SyrupCommandSource source = context.getSource();
+        SyrupPlayer caller = source.player().orElse(null);
         if (caller == null) {
-            context.getSource().sendFailure(Component.literal("Only a player can use this command."));
+            source.sendFailure(Component.text("Only a player can use this command."));
             return 0;
         }
-        MinecraftServer server = context.getSource().getServer();
+        SyrupServer server = source.server();
         Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
         if (resolved.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            source.sendFailure(Component.text("Player '" + playerInput + "' was not found."));
             return 0;
         }
         HomeTargetPlayer target = resolved.get();
         Optional<PlayerData> dataOpt = DataManager.getSavedPlayerData(server, target.id());
         if (dataOpt.isEmpty() || dataOpt.get().getHomes().getDestinations().isEmpty()) {
-            context.getSource().sendFailure(Component.literal(target.name() + " has no homes set."));
+            source.sendFailure(Component.text(target.name() + " has no homes set."));
             return 0;
         }
 
-        Map<String, TeleportTarget> homes = dataOpt.get().getHomes().getDestinations();
+        Map<String, SyrupLocation> homes = dataOpt.get().getHomes().getDestinations();
         String resolvedName;
-        TeleportTarget destination;
+        SyrupLocation destination;
         if (requestedName != null) {
             resolvedName = requestedName;
             destination = homes.get(requestedName);
             if (destination == null) {
-                context.getSource().sendFailure(Component.literal(
+                source.sendFailure(Component.text(
                         target.name() + " has no home named '" + requestedName + "'."));
                 return 0;
             }
@@ -728,64 +729,65 @@ public class TeleportCommands {
             resolvedName = "home";
             destination = homes.get("home");
             if (destination == null) {
-                context.getSource().sendFailure(Component.literal(
+                source.sendFailure(Component.text(
                         target.name() + " has no default home set. Specify a home name."));
                 return 0;
             }
         }
 
-        teleportPlayer(destination, caller, true);
-        String finalName = resolvedName;
-        context.getSource().sendSuccess(
-                () -> Component.literal("Teleported to " + target.name() + "'s home '" + finalName + "'."), false);
+        TeleportManager.teleportPlayer(destination, caller, true);
+        source.sendSuccess(
+                Component.text("Teleported to " + target.name() + "'s home '" + resolvedName + "'."), false);
         return 1;
     }
 
-    private static int setHomeFor(CommandContext<CommandSourceStack> context, String playerInput, String homeName) {
-        ServerPlayer caller = context.getSource().getPlayer();
+    private static int setHomeFor(CommandContext<SyrupCommandSource> context, String playerInput, String homeName) {
+        SyrupCommandSource source = context.getSource();
+        SyrupPlayer caller = source.player().orElse(null);
         if (caller == null) {
-            context.getSource().sendFailure(Component.literal("Only a player can use this command."));
+            source.sendFailure(Component.text("Only a player can use this command."));
             return 0;
         }
-        MinecraftServer server = context.getSource().getServer();
+        SyrupServer server = source.server();
         Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
         if (resolved.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            source.sendFailure(Component.text("Player '" + playerInput + "' was not found."));
             return 0;
         }
         HomeTargetPlayer target = resolved.get();
         PlayerData data = DataManager.getSavedPlayerData(server, target.id())
                 .orElseGet(() -> new PlayerData(target.id(), target.name()));
-        data.addHome(homeName, caller);
+        data.addHome(homeName, caller.location());
         if (!DataManager.savePlayerData(data)) {
-            context.getSource().sendFailure(Component.literal("Could not save home for " + target.name() + "."));
+            source.sendFailure(Component.text("Could not save home for " + target.name() + "."));
             return 0;
         }
-        context.getSource().sendSuccess(
-                () -> Component.literal("Set home '" + homeName + "' for " + target.name() + "."), true);
+        source.sendSuccess(
+                Component.text("Set home '" + homeName + "' for " + target.name() + "."), true);
         return 1;
     }
 
-    private static int delHomeFor(CommandContext<CommandSourceStack> context, String playerInput, String requestedName) {
-        MinecraftServer server = context.getSource().getServer();
+    private static int delHomeFor(CommandContext<SyrupCommandSource> context, String playerInput, String requestedName) {
+        SyrupCommandSource source = context.getSource();
+        SyrupServer server = source.server();
         Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
         if (resolved.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            source.sendFailure(Component.text("Player '" + playerInput + "' was not found."));
             return 0;
         }
         HomeTargetPlayer target = resolved.get();
         Optional<PlayerData> dataOpt = DataManager.getSavedPlayerData(server, target.id());
         if (dataOpt.isEmpty() || dataOpt.get().getHomes().getDestinations().isEmpty()) {
-            context.getSource().sendFailure(Component.literal(target.name() + " has no homes set."));
+            source.sendFailure(Component.text(target.name() + " has no homes set."));
             return 0;
         }
         PlayerData data = dataOpt.get();
-        Map<String, TeleportTarget> homes = data.getHomes().getDestinations();
+        Map<String, SyrupLocation> homes = data.getHomes().getDestinations();
 
         String removedName;
         if (requestedName != null) {
             if (!homes.containsKey(requestedName)) {
-                context.getSource().sendFailure(Component.literal(
+                source.sendFailure(Component.text(
                         target.name() + " has no home named '" + requestedName + "'."));
                 return 0;
             }
@@ -793,170 +795,175 @@ public class TeleportCommands {
         } else if (homes.size() == 1) {
             removedName = homes.keySet().iterator().next();
         } else {
-            context.getSource().sendFailure(Component.literal(
+            source.sendFailure(Component.text(
                     "Please specify which home to delete: /delhomefor " + target.name() + " <home_name>"));
             return 0;
         }
 
         data.removeHome(removedName);
         if (!DataManager.savePlayerData(data)) {
-            context.getSource().sendFailure(Component.literal("Could not save home deletion for " + target.name() + "."));
+            source.sendFailure(Component.text("Could not save home deletion for " + target.name() + "."));
             return 0;
         }
-        String finalName = removedName;
-        context.getSource().sendSuccess(
-                () -> Component.literal("Deleted home '" + finalName + "' for " + target.name() + "."), true);
+        source.sendSuccess(
+                Component.text("Deleted home '" + removedName + "' for " + target.name() + "."), true);
         return 1;
     }
 
-    private static int listHomesFor(CommandContext<CommandSourceStack> context, String playerInput) {
-        MinecraftServer server = context.getSource().getServer();
+    private static int listHomesFor(CommandContext<SyrupCommandSource> context, String playerInput) {
+        SyrupCommandSource source = context.getSource();
+        SyrupServer server = source.server();
         Optional<HomeTargetPlayer> resolved = resolveHomeTarget(server, playerInput);
         if (resolved.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            source.sendFailure(Component.text("Player '" + playerInput + "' was not found."));
             return 0;
         }
         HomeTargetPlayer target = resolved.get();
         Optional<PlayerData> dataOpt = DataManager.getSavedPlayerData(server, target.id());
         if (dataOpt.isEmpty() || dataOpt.get().getHomes().getDestinations().isEmpty()) {
-            context.getSource().sendSuccess(
-                    () -> Component.literal(target.name() + " has no homes set."), false);
+            source.sendSuccess(Component.text(target.name() + " has no homes set."), false);
             return 1;
         }
         List<String> names = new ArrayList<>(dataOpt.get().getHomes().getDestinations().keySet());
         names.sort(String.CASE_INSENSITIVE_ORDER);
-        String summary = "Homes for " + target.name() + " (" + names.size() + "): " + String.join(", ", names);
-        context.getSource().sendSuccess(() -> Component.literal(summary), false);
+        source.sendSuccess(
+                Component.text("Homes for " + target.name() + " (" + names.size() + "): " + String.join(", ", names)),
+                false);
         return names.size();
     }
 
-    private static int home(CommandContext<CommandSourceStack> context) {
+    private static int home(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
         try {
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
-            Optional<TeleportTarget> homeTarget = resolveDefaultHomeTarget(player);
+            SyrupPlayer player = requirePlayer(source);
+            PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
+            Optional<SyrupLocation> homeTarget = resolveDefaultHomeTarget(data);
             if (homeTarget.isPresent()) {
                 return runPlayerTeleport(
-                        context,
+                        source,
+                        player,
                         TeleportManager.TeleportType.HOME,
                         homeTarget.get(),
-                        () -> resolveDefaultHomeTarget(player),
+                        () -> resolveDefaultHomeTarget(data),
                         true,
                         dest -> { }
                 );
             } else {
-                CommandUtil.commandFailure("No default home set.", context);
+                failure(source, "No default home set.");
             }
         } catch (Exception e) {
-            CommandUtil.commandFailure("Unable To Teleport player to desired home.", context);
+            failure(source, "Unable To Teleport player to desired home.");
         }
         return 0;
     }
 
-    private static int namedHome(CommandContext<CommandSourceStack> context) {
+    private static int namedHome(CommandContext<SyrupCommandSource> context) {
+        SyrupCommandSource source = context.getSource();
         try {
-            ServerPlayer serverPlayer = context.getSource().getPlayerOrException();
-            PlayerData player = DataManager.getOrCreatePlayer(serverPlayer).orElseThrow();
+            SyrupPlayer player = requirePlayer(source);
+            PlayerData data = DataManager.getOrCreatePlayer(player).orElseThrow();
             String homeName = context.getArgument("home_name", String.class);
-            TeleportTarget homeTarget = player.getHomes().getDestinations().get(homeName);
+            SyrupLocation homeTarget = data.getHomes().getDestinations().get(homeName);
             if (homeTarget != null) {
                 return runPlayerTeleport(
-                        context,
+                        source,
+                        player,
                         TeleportManager.TeleportType.HOME,
                         homeTarget,
-                        () -> Optional.ofNullable(player.getHomes().getDestinations().get(homeName)),
+                        () -> Optional.ofNullable(data.getHomes().getDestinations().get(homeName)),
                         true,
                         dest -> { }
                 );
             } else {
-                CommandUtil.commandFailure(String.format("No home with name: %s", homeName), context);
+                failure(source, String.format("No home with name: %s", homeName));
             }
         } catch (Exception e) {
-            CommandUtil.commandFailure("Unable To Teleport player to desired home.", context);
+            failure(source, "Unable To Teleport player to desired home.");
         }
         return 0;
     }
 
-    private static int tpaDeny(CommandContext<CommandSourceStack> context) {
+    private static int tpaDeny(CommandContext<SyrupCommandSource> context) {
         try {
-            return TeleportManager.denyTeleportRequest(context.getSource().getPlayerOrException());
+            return TeleportManager.denyTeleportRequest(requirePlayer(context.getSource()));
         } catch (Exception e) {
             return 0;
         }
     }
 
-    private static int tpaDenyPlayer(CommandContext<CommandSourceStack> context) {
-        try {
-            return TeleportManager.denyTeleportRequestPlayer(
-                    context.getSource().getPlayerOrException(),
-                    EntityArgument.getPlayer(context, "player"));
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    private static int tpaAccept(CommandContext<CommandSourceStack> context) {
-        try {
-            return TeleportManager.approveTeleportRequest(context.getSource().getPlayerOrException());
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    private static int tpaAcceptPlayer(CommandContext<CommandSourceStack> context) {
-        try {
-            return TeleportManager.approveTeleportRequestPlayer(
-                    context.getSource().getPlayerOrException(),
-                    EntityArgument.getPlayer(context, "player"));
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    private static int tpaAcceptPlayerUUID(CommandContext<CommandSourceStack> context) {
-        try {
-            return TeleportManager.approveTeleportRequestPlayer(
-                    context.getSource().getPlayerOrException(),
-                    context.getSource().getServer().getPlayerList().getPlayer(UuidArgument.getUuid(context, "UUID")));
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    private static int tpaDenyPlayerUUID(CommandContext<CommandSourceStack> context) {
+    private static int tpaDenyPlayer(CommandContext<SyrupCommandSource> context) {
         try {
             return TeleportManager.denyTeleportRequestPlayer(
-                    context.getSource().getPlayerOrException(),
-                    context.getSource().getServer().getPlayerList().getPlayer(UuidArgument.getUuid(context, "UUID")));
+                    requirePlayer(context.getSource()),
+                    SyrupArguments.getPlayer(context, "player"));
         } catch (Exception e) {
             return 0;
         }
     }
 
-    private static int tpa(CommandContext<CommandSourceStack> context) {
+    private static int tpaAccept(CommandContext<SyrupCommandSource> context) {
+        try {
+            return TeleportManager.approveTeleportRequest(requirePlayer(context.getSource()));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static int tpaAcceptPlayer(CommandContext<SyrupCommandSource> context) {
+        try {
+            return TeleportManager.approveTeleportRequestPlayer(
+                    requirePlayer(context.getSource()),
+                    SyrupArguments.getPlayer(context, "player"));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static int tpaAcceptPlayerUUID(CommandContext<SyrupCommandSource> context) {
+        try {
+            SyrupCommandSource source = context.getSource();
+            return TeleportManager.approveTeleportRequestPlayer(
+                    requirePlayer(source),
+                    source.server().player(SyrupArguments.getUuid(context, "UUID")).orElse(null));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static int tpaDenyPlayerUUID(CommandContext<SyrupCommandSource> context) {
+        try {
+            SyrupCommandSource source = context.getSource();
+            return TeleportManager.denyTeleportRequestPlayer(
+                    requirePlayer(source),
+                    source.server().player(SyrupArguments.getUuid(context, "UUID")).orElse(null));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static int tpa(CommandContext<SyrupCommandSource> context) {
         return sendTpaRequest(context, false);
     }
 
-    private static int tpahere(CommandContext<CommandSourceStack> context) {
+    private static int tpahere(CommandContext<SyrupCommandSource> context) {
         return sendTpaRequest(context, true);
     }
 
-    private static int sendTpaRequest(CommandContext<CommandSourceStack> context, boolean tpaHere) {
+    private static int sendTpaRequest(CommandContext<SyrupCommandSource> context, boolean tpaHere) {
+        SyrupCommandSource source = context.getSource();
         String actionName = tpaHere ? "Teleport-Here" : "TPA";
         try {
-            ServerPlayer sender = context.getSource().getPlayerOrException();
-            ServerPlayer target = EntityArgument.getPlayer(context, "player");
+            SyrupPlayer sender = requirePlayer(source);
+            SyrupPlayer target = SyrupArguments.getPlayer(context, "player");
             int result = tpaHere
-                    ? TeleportManager.tpaHereRequest(
-                            context.getSource(), sender, context.getSource().getServer(), target.getName().getString())
-                    : TeleportManager.tpaRequest(
-                            context.getSource(), sender, context.getSource().getServer(), target.getName().getString());
+                    ? TeleportManager.tpaHereRequest(source, sender, target.name())
+                    : TeleportManager.tpaRequest(source, sender, target.name());
             if (result == 1) {
-                CommandUtil.commandSuccess("Sending " + actionName + " Request..", context);
+                success(source, "Sending " + actionName + " Request..");
             }
             return result;
         } catch (Exception e) {
-            CommandUtil.commandFailure("Unable To Process " + actionName + " Request.", context);
+            failure(source, "Unable To Process " + actionName + " Request.");
             LOGGER.error("Error processing {} Request.", actionName, e);
             return 0;
         }

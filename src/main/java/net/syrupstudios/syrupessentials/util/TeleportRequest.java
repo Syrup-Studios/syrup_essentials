@@ -1,20 +1,18 @@
 package net.syrupstudios.syrupessentials.util;
 
-import lombok.Data;
-import net.minecraft.server.level.ServerPlayer;
+import net.syrupstudios.syruplibrary.api.entity.SyrupPlayer;
 
 import java.util.UUID;
 
-@Data
 public class TeleportRequest {
-    private UUID receiverPlayerUUID;
-    private ServerPlayer senderPlayer;
-    private long expiresAtTick;
-    private TeleportRequestType teleportRequestType;
+    private final UUID receiverPlayerUUID;
+    private final SyrupPlayer senderPlayer;
+    private final long expiresAtTick;
+    private final TeleportRequestType teleportRequestType;
 
     public TeleportRequest(
             UUID receiverPlayerUUID,
-            ServerPlayer senderPlayer,
+            SyrupPlayer senderPlayer,
             long expiresAtTick,
             boolean isTpaHere
     ) {
@@ -22,6 +20,22 @@ public class TeleportRequest {
         this.senderPlayer = senderPlayer;
         this.expiresAtTick = expiresAtTick;
         this.teleportRequestType = isTpaHere ? TeleportRequestType.TPAHERE : TeleportRequestType.TPA;
+    }
+
+    public UUID getReceiverPlayerUUID() {
+        return receiverPlayerUUID;
+    }
+
+    public SyrupPlayer getSenderPlayer() {
+        return senderPlayer;
+    }
+
+    public long getExpiresAtTick() {
+        return expiresAtTick;
+    }
+
+    public TeleportRequestType getTeleportRequestType() {
+        return teleportRequestType;
     }
 
     public boolean isTpaHere() {

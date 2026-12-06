@@ -1,40 +1,26 @@
 package net.syrupstudios.syrupessentials.data;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import net.syrupstudios.syruplibrary.teleport.TeleportTarget;
+import net.syrupstudios.syruplibrary.api.world.SyrupLocation;
 
-import java.util.HashMap;
 import java.util.Map;
 
-@Data
-@EqualsAndHashCode(callSuper = true)
 public class Warps extends Locations {
     private boolean requireUpdate = false;
+
+    public Warps() {
+        super(Map.of());
+    }
+
+    public Warps(Map<String, SyrupLocation> destinations) {
+        super(destinations);
+    }
 
     @Override
     protected void update() {
         this.requireUpdate = true;
     }
 
-    public Warps() {
-        super(new HashMap<>());
-    }
-
-    public Warps(Map<String, TeleportTarget> destinations){
-        super(new HashMap<>(destinations));
-    }
-
-    public void clearUpdate(){
+    public void clearUpdate() {
         this.requireUpdate = false;
     }
-
-    public static final Codec<Warps> CODEC = RecordCodecBuilder.create(builder -> builder.group(
-            Codec.unboundedMap(Codec.STRING, TeleportTarget.CODEC)
-                    .fieldOf("destinations")
-                    .forGetter(Locations::getDestinations)
-    ).apply(builder, Warps::new));
-
 }

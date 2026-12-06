@@ -1,36 +1,40 @@
 package net.syrupstudios.syrupessentials.data;
 
-import com.mojang.logging.LogUtils;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import net.syrupstudios.syruplibrary.teleport.TeleportTarget;
+import net.syrupstudios.syruplibrary.api.world.SyrupLocation;
 import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 
-
-@Data
-@AllArgsConstructor
 public abstract class Locations {
-    private static final Logger LOGGER = LogUtils.getLogger();
-    private HashMap<String, TeleportTarget> destinations;
+    private static final Logger LOGGER = LoggerFactory.getLogger("Syrup Essentials");
+    private final Map<String, SyrupLocation> destinations;
 
-    public void addLocation(String name, TeleportTarget teleportPos){
+    protected Locations(Map<String, SyrupLocation> destinations) {
+        this.destinations = new LinkedHashMap<>(destinations);
+    }
+
+    public Map<String, SyrupLocation> getDestinations() {
+        return destinations;
+    }
+
+    public void addLocation(String name, SyrupLocation location) {
         name = name.toLowerCase(Locale.ROOT);
-        destinations.put(name,teleportPos);
+        destinations.put(name, location);
         update();
     }
 
-    public void removeLocation(String name){
-        if(destinations.remove(name) == null){
+    public void removeLocation(String name) {
+        if (destinations.remove(name) == null) {
             LOGGER.error("Unable to remove location with name: {}", name);
             return;
         }
         update();
     }
 
-    public String listNames(){
+    public String listNames() {
         return String.join("\n", destinations.keySet());
     }
 

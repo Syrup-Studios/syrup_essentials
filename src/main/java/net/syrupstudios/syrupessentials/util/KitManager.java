@@ -1,26 +1,17 @@
 package net.syrupstudios.syrupessentials.util;
 
-import com.mojang.logging.LogUtils;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.DynamicOps;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.ChatFormatting;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-//? if >=26.3 {
-/*import net.minecraft.util.Prediction;
-*///?}
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.storage.LevelResource;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.KitDefinition;
-import net.syrupstudios.syruplibrary.nbt.SyrupSnbt;
+import net.syrupstudios.syruplibrary.api.entity.SyrupPlayer;
+import net.syrupstudios.syruplibrary.api.nbt.SyrupCompound;
+import net.syrupstudios.syruplibrary.api.nbt.SyrupNumber;
+import net.syrupstudios.syruplibrary.api.nbt.SyrupSnbt;
+import net.syrupstudios.syruplibrary.api.nbt.SyrupTag;
+import net.syrupstudios.syruplibrary.api.server.SyrupServer;
+import net.syrupstudios.syruplibrary.libs.kyori.adventure.text.Component;
+import net.syrupstudios.syruplibrary.libs.kyori.adventure.text.format.NamedTextColor;
 import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -38,7 +29,7 @@ import java.util.UUID;
 
 /** Loads, persists, and distributes server item kits with per-player claim tracking. */
 public final class KitManager {
-    private static final Logger LOGGER = LogUtils.getLogger();
+    private static final Logger LOGGER = LoggerFactory.getLogger("Syrup Essentials");
     private static final String MOD_PATH = "syrup_essential_data";
     private static final String WORLD_PATH = "world_data";
     private static final String KITS_FILE = "kits.snbt";
@@ -49,26 +40,12 @@ public final class KitManager {
     private KitManager() {
     }
 
-    private record KitStorage(
-            Map<String, KitDefinition> kits,
-            Map<String, Map<String, Long>> claims
-    ) {
-        private static final Codec<KitStorage> CODEC = RecordCodecBuilder.create(builder -> builder.group(
-                Codec.unboundedMap(Codec.STRING, KitDefinition.CODEC)
-                        .optionalFieldOf("kits", Map.of())
-                        .forGetter(KitStorage::kits),
-                Codec.unboundedMap(Codec.STRING, Codec.unboundedMap(Codec.STRING, Codec.LONG))
-                        .optionalFieldOf("claims", Map.of())
-                        .forGetter(KitStorage::claims)
-        ).apply(builder, KitStorage::new));
-    }
-
     /** Result of a player attempting to claim a kit. */
     public record ClaimResult(boolean granted, String message) {
     }
 
     /** Loads kit definitions and claim history for {@code server}. */
-    public static void load(MinecraftServer server) {
+    public static void load(SyrupServer server) {
         KITS.clear();
         CLAIMS.clear();
         Path file = kitsFile(server);
@@ -76,20 +53,39 @@ public final class KitManager {
             return;
         }
         try {
-            CompoundTag root = SyrupSnbt.parseCompound(Files.readString(file));
-            Tag payload = root.get("kitsData");
-            if (payload == null) {
+            SyrupCompound root = SyrupSnbt.parse(Files.readString(file));
+            Optional<SyrupCompound> payloadOpt = root.getCompound("kitsData");
+            if (payloadOpt.isEmpty()) {
                 return;
             }
-            Optional<KitStorage> parsed = KitStorage.CODEC.parse(serializationOps(server), payload)
-                    .resultOrPartial(LOGGER::error);
-            parsed.ifPresent(storage -> {
-                storage.kits().forEach((key, def) -> KITS.put(normalizeKey(key), def));
-                storage.claims().forEach((playerId, map) -> {
-                    Map<String, Long> copy = new HashMap<>();
-                    map.forEach((kitKey, ts) -> copy.put(normalizeKey(kitKey), ts));
-                    CLAIMS.put(playerId, copy);
-                });
+            SyrupCompound payload = payloadOpt.get();
+            payload.getCompound("kits").ifPresent(kitsTag -> {
+                for (String key : kitsTag.keys()) {
+                    kitsTag.getCompound(key).ifPresentOrElse(
+                            entry -> {
+                                try {
+                                    KITS.put(normalizeKey(key), KitDefinition.read(entry));
+                                } catch (Exception e) {
+                                    LOGGER.error("Error reading kit '{}' from {}", key, file, e);
+                                }
+                            },
+                            () -> LOGGER.error("Invalid kit entry '{}' in {}", key, file)
+                    );
+                }
+            });
+            payload.getCompound("claims").ifPresent(claimsTag -> {
+                for (String playerId : claimsTag.keys()) {
+                    claimsTag.getCompound(playerId).ifPresent(playerClaims -> {
+                        Map<String, Long> copy = new HashMap<>();
+                        for (String kitKey : playerClaims.keys()) {
+                            Optional<SyrupTag> tsTag = playerClaims.get(kitKey);
+                            if (tsTag.isPresent() && tsTag.get() instanceof SyrupNumber number) {
+                                copy.put(normalizeKey(kitKey), number.longValue());
+                            }
+                        }
+                        CLAIMS.put(playerId, copy);
+                    });
+                }
             });
         } catch (Exception e) {
             LOGGER.error("Error loading kits from {}", file, e);
@@ -118,7 +114,7 @@ public final class KitManager {
     }
 
     /** Creates or replaces a kit and persists immediately. */
-    public static boolean putKit(MinecraftServer server, KitDefinition definition) {
+    public static boolean putKit(SyrupServer server, KitDefinition definition) {
         String key = normalizeKey(definition.name());
         KitDefinition previous = KITS.put(key, definition);
         if (save(server)) {
@@ -133,7 +129,7 @@ public final class KitManager {
     }
 
     /** Deletes a kit and clears all stored claim timestamps for it. */
-    public static boolean deleteKit(MinecraftServer server, String name) {
+    public static boolean deleteKit(SyrupServer server, String name) {
         String key = normalizeKey(name);
         KitDefinition previous = KITS.remove(key);
         if (previous == null) {
@@ -155,7 +151,7 @@ public final class KitManager {
     }
 
     /** Updates the auto-grant flag on an existing kit. */
-    public static boolean setAutoGrant(MinecraftServer server, String name, boolean autoGrant) {
+    public static boolean setAutoGrant(SyrupServer server, String name, boolean autoGrant) {
         Optional<KitDefinition> existing = getKit(name);
         if (existing.isEmpty()) {
             return false;
@@ -165,7 +161,7 @@ public final class KitManager {
     }
 
     /** Updates the cooldown on an existing kit without modifying its items or claim history. */
-    public static boolean setCooldown(MinecraftServer server, String name, long cooldownSeconds) {
+    public static boolean setCooldown(SyrupServer server, String name, long cooldownSeconds) {
         Optional<KitDefinition> existing = getKit(name);
         if (existing.isEmpty()) {
             return false;
@@ -175,7 +171,7 @@ public final class KitManager {
     }
 
     /** Resets claim history for one kit across all players, returning the number of cleared records. */
-    public static int resetKitForAll(MinecraftServer server, String name) {
+    public static int resetKitForAll(SyrupServer server, String name) {
         String key = normalizeKey(name);
         Map<String, Long> removed = new HashMap<>();
         for (Map.Entry<String, Map<String, Long>> entry : CLAIMS.entrySet()) {
@@ -195,7 +191,7 @@ public final class KitManager {
     }
 
     /** Resets claim history for one kit for a single player. */
-    public static boolean resetKitForPlayer(MinecraftServer server, String name, UUID playerId) {
+    public static boolean resetKitForPlayer(SyrupServer server, String name, UUID playerId) {
         String key = normalizeKey(name);
         Map<String, Long> playerClaims = CLAIMS.get(playerId.toString());
         if (playerClaims == null) {
@@ -213,24 +209,20 @@ public final class KitManager {
     }
 
     /** Grants kit items directly to {@code player} without checking cooldowns. */
-    public static void giveItems(ServerPlayer player, KitDefinition kit) {
+    public static void giveItems(SyrupPlayer player, KitDefinition kit) {
         boolean dropExcess = SyrupEssentialsConfig.get().kits().dropExcessItems();
-        for (ItemStack item : kit.copyItems()) {
-            if (!player.getInventory().add(item) && !item.isEmpty() && dropExcess) {
-                dropItem(player, item);
-            }
-        }
+        player.giveItems(kit.copyItems(), dropExcess);
     }
 
     /** Attempts to claim a kit for {@code player}, enforcing one-time and cooldown rules. */
-    public static ClaimResult claimKit(MinecraftServer server, ServerPlayer player, String name) {
+    public static ClaimResult claimKit(SyrupServer server, SyrupPlayer player, String name) {
         Optional<KitDefinition> kitOpt = getKit(name);
         if (kitOpt.isEmpty()) {
             return new ClaimResult(false, "Kit '" + name + "' was not found.");
         }
         KitDefinition kit = kitOpt.get();
         String key = normalizeKey(kit.name());
-        String playerId = player.getUUID().toString();
+        String playerId = player.uuid().toString();
         Map<String, Long> playerClaims = CLAIMS.get(playerId);
         Long lastClaim = playerClaims == null ? null : playerClaims.get(key);
         long now = System.currentTimeMillis();
@@ -259,12 +251,12 @@ public final class KitManager {
     }
 
     /** Grants any auto-grant kits that {@code player} has not yet claimed on join. */
-    public static void grantAutoKitsOnJoin(ServerPlayer player) {
+    public static void grantAutoKitsOnJoin(SyrupPlayer player) {
         if (player == null || !SyrupEssentialsConfig.get().kits().enabled()) {
             return;
         }
-        MinecraftServer server = ((ServerLevel) player.level()).getServer();
-        String playerId = player.getUUID().toString();
+        SyrupServer server = player.server();
+        String playerId = player.uuid().toString();
         Map<String, Long> playerClaims = CLAIMS.get(playerId);
         long now = System.currentTimeMillis();
         boolean changed = false;
@@ -281,8 +273,7 @@ public final class KitManager {
             CLAIMS.computeIfAbsent(playerId, k -> new HashMap<>()).put(key, now);
             playerClaims = CLAIMS.get(playerId);
             changed = true;
-            player.sendSystemMessage(Component.literal("Received starter kit '" + kit.name() + "'.")
-                    .withStyle(ChatFormatting.GREEN));
+            player.sendMessage(Component.text("Received starter kit '" + kit.name() + "'.", NamedTextColor.GREEN));
         }
         if (changed) {
             save(server);
@@ -300,30 +291,14 @@ public final class KitManager {
         return MuteManager.formatDuration(cooldownSeconds * 1000L) + " cooldown";
     }
 
-    private static void dropItem(ServerPlayer player, ItemStack stack) {
-        //? if >=26.3 {
-        /*player.drop(stack, false, Prediction.SERVER_ONLY);
-        *///?} else {
-        player.drop(stack, false);
-        //?}
-    }
-
-    private static DynamicOps<Tag> serializationOps(MinecraftServer server) {
-        //? if >=1.21.1 {
-        /*return server.registryAccess().createSerializationContext(NbtOps.INSTANCE);
-        *///?} else {
-        return NbtOps.INSTANCE;
-        //?}
-    }
-
-    private static Path kitsFile(MinecraftServer server) {
-        return server.getWorldPath(LevelResource.ROOT)
+    private static Path kitsFile(SyrupServer server) {
+        return server.worldDirectory()
                 .resolve(MOD_PATH)
                 .resolve(WORLD_PATH)
                 .resolve(KITS_FILE);
     }
 
-    private static boolean save(MinecraftServer server) {
+    private static boolean save(SyrupServer server) {
         Path file = kitsFile(server);
         Path parent = file.getParent();
         Path tempFile = null;
@@ -331,22 +306,31 @@ public final class KitManager {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
+            SyrupCompound kitsTag = new SyrupCompound();
+            for (Map.Entry<String, KitDefinition> entry : KITS.entrySet()) {
+                kitsTag.putCompound(entry.getKey(), entry.getValue().write());
+            }
+            SyrupCompound claimsTag = new SyrupCompound();
             Map<String, Map<String, Long>> cleanClaims = new LinkedHashMap<>();
             CLAIMS.forEach((playerId, map) -> {
                 if (!map.isEmpty()) {
                     cleanClaims.put(playerId, Map.copyOf(map));
                 }
             });
-            KitStorage snapshot = new KitStorage(Map.copyOf(KITS), cleanClaims);
-            Optional<Tag> encoded = KitStorage.CODEC.encodeStart(serializationOps(server), snapshot)
-                    .resultOrPartial(LOGGER::error);
-            if (encoded.isEmpty()) {
-                return false;
+            for (Map.Entry<String, Map<String, Long>> entry : cleanClaims.entrySet()) {
+                SyrupCompound playerTag = new SyrupCompound();
+                entry.getValue().forEach(playerTag::putLong);
+                claimsTag.putCompound(entry.getKey(), playerTag);
             }
-            CompoundTag root = new CompoundTag();
-            root.put("kitsData", encoded.get());
+            SyrupCompound payload = new SyrupCompound();
+            payload.putCompound("kits", kitsTag);
+            payload.putCompound("claims", claimsTag);
+
+            SyrupCompound root = new SyrupCompound();
+            root.putCompound("kitsData", payload);
+
             tempFile = Files.createTempFile(parent, KITS_FILE, ".tmp");
-            Files.writeString(tempFile, SyrupSnbt.format(root));
+            Files.writeString(tempFile, SyrupSnbt.write(root, true));
             try {
                 Files.move(tempFile, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException ignored) {

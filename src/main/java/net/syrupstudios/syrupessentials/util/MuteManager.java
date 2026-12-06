@@ -1,12 +1,11 @@
 package net.syrupstudios.syrupessentials.util;
 
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.MuteEntry;
+import net.syrupstudios.syruplibrary.api.entity.SyrupPlayer;
+import net.syrupstudios.syruplibrary.api.server.SyrupServer;
+import net.syrupstudios.syruplibrary.libs.kyori.adventure.text.Component;
+import net.syrupstudios.syruplibrary.libs.kyori.adventure.text.format.NamedTextColor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -34,7 +33,7 @@ public final class MuteManager {
     }
 
     /** Returns the active mute for {@code playerId}, clearing and reporting expiry when elapsed. */
-    public static Optional<MuteEntry> getActiveMute(MinecraftServer server, UUID playerId) {
+    public static Optional<MuteEntry> getActiveMute(SyrupServer server, UUID playerId) {
         Optional<MuteEntry> stored = DataManager.getMute(playerId);
         if (stored.isEmpty()) {
             return Optional.empty();
@@ -44,10 +43,8 @@ public final class MuteManager {
         if (entry.isExpired(now)) {
             DataManager.clearMute(server, playerId);
             if (server != null) {
-                ServerPlayer online = server.getPlayerList().getPlayer(playerId);
-                if (online != null) {
-                    online.sendSystemMessage(Component.literal("Your mute has expired.").withStyle(ChatFormatting.GREEN));
-                }
+                server.player(playerId).ifPresent(online ->
+                        online.sendMessage(Component.text("Your mute has expired.", NamedTextColor.GREEN)));
             }
             return Optional.empty();
         }
@@ -55,21 +52,21 @@ public final class MuteManager {
     }
 
     /** Returns true if {@code player} is muted under active config, sending a red mute notice. */
-    public static boolean checkAndNotifyMuted(MinecraftServer server, ServerPlayer player) {
+    public static boolean checkAndNotifyMuted(SyrupServer server, SyrupPlayer player) {
         if (player == null || !SyrupEssentialsConfig.get().admin().mute().enabled()) {
             return false;
         }
-        Optional<MuteEntry> active = getActiveMute(server, player.getUUID());
+        Optional<MuteEntry> active = getActiveMute(server, player.uuid());
         if (active.isEmpty()) {
             return false;
         }
         String text = formatMutedMessage(active.get(), System.currentTimeMillis());
-        player.sendSystemMessage(Component.literal(text).withStyle(ChatFormatting.RED));
+        player.sendMessage(Component.text(text, NamedTextColor.RED));
         return true;
     }
 
     /** Returns true when a command string matches configured blocked commands for a muted player. */
-    public static boolean shouldBlockCommand(MinecraftServer server, ServerPlayer player, String rawCommand) {
+    public static boolean shouldBlockCommand(SyrupServer server, SyrupPlayer player, String rawCommand) {
         if (player == null || rawCommand == null || !SyrupEssentialsConfig.get().admin().mute().enabled()) {
             return false;
         }
@@ -103,21 +100,21 @@ public final class MuteManager {
     }
 
     /** Synchronizes cached mute state and reminds muted players upon joining the server. */
-    public static void onPlayerJoin(ServerPlayer player) {
+    public static void onPlayerJoin(SyrupPlayer player) {
         if (player == null) {
             return;
         }
-        MinecraftServer server = ((ServerLevel) player.level()).getServer();
-        Optional<MuteEntry> active = getActiveMute(server, player.getUUID());
+        SyrupServer server = player.server();
+        Optional<MuteEntry> active = getActiveMute(server, player.uuid());
         DataManager.getOrCreatePlayer(player).ifPresent(data -> data.updateMuted(active.isPresent()));
         if (active.isPresent() && SyrupEssentialsConfig.get().admin().mute().enabled()) {
             String text = formatMutedMessage(active.get(), System.currentTimeMillis());
-            player.sendSystemMessage(Component.literal(text).withStyle(ChatFormatting.RED));
+            player.sendMessage(Component.text(text, NamedTextColor.RED));
         }
     }
 
     /** Returns all currently active mutes sorted case-insensitively by player name. */
-    public static Map<UUID, MuteEntry> getActiveMutes(MinecraftServer server) {
+    public static Map<UUID, MuteEntry> getActiveMutes(SyrupServer server) {
         List<Map.Entry<UUID, MuteEntry>> active = new ArrayList<>();
         for (Map.Entry<UUID, MuteEntry> candidate : DataManager.getAllMutes().entrySet()) {
             getActiveMute(server, candidate.getKey()).ifPresent(entry -> active.add(Map.entry(candidate.getKey(), entry)));

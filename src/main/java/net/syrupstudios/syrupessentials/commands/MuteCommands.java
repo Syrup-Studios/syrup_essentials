@@ -4,22 +4,21 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import net.minecraft.ChatFormatting;
-import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.storage.LevelResource;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.MuteEntry;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.util.DataManager;
 import net.syrupstudios.syrupessentials.util.MuteManager;
-import net.syrupstudios.syruplibrary.command.SyrupCommands;
+import net.syrupstudios.syruplibrary.api.command.SyrupCommandBuilders;
+import net.syrupstudios.syruplibrary.api.command.SyrupCommandRegistrar;
+import net.syrupstudios.syruplibrary.api.command.SyrupCommandSource;
+import net.syrupstudios.syruplibrary.api.command.SyrupSuggestions;
+import net.syrupstudios.syruplibrary.api.entity.SyrupPlayer;
+import net.syrupstudios.syruplibrary.api.server.SyrupProfile;
+import net.syrupstudios.syruplibrary.api.server.SyrupServer;
+import net.syrupstudios.syruplibrary.libs.kyori.adventure.text.Component;
+import net.syrupstudios.syruplibrary.libs.kyori.adventure.text.format.NamedTextColor;
 
-import java.nio.file.Files;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -41,70 +40,70 @@ public final class MuteCommands {
     }
 
     /** Registers {@code /mute}, {@code /unmute}, and {@code /mutelist}. */
-    public static void register(SyrupCommands.Registrar registrar) {
-        registrar.command("mute", SyrupCommands.Access.GAME_MASTERS,
+    public static void register(SyrupCommandRegistrar registrar) {
+        registrar.command("mute", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().admin().mute().enabled(),
-                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                command -> command.then(SyrupCommandBuilders.argument("player", StringArgumentType.word())
                         .suggests(MuteCommands::suggestOnlinePlayers)
                         .executes(context -> mute(context, StringArgumentType.getString(context, "player"), ""))
-                        .then(Commands.argument("duration_or_reason", StringArgumentType.greedyString())
+                        .then(SyrupCommandBuilders.argument("duration_or_reason", StringArgumentType.greedyString())
                                 .suggests(MuteCommands::suggestDurationOrReason)
                                 .executes(context -> mute(
                                         context,
                                         StringArgumentType.getString(context, "player"),
                                         StringArgumentType.getString(context, "duration_or_reason"))))));
 
-        registrar.command("unmute", SyrupCommands.Access.GAME_MASTERS,
+        registrar.command("unmute", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().admin().mute().enabled(),
-                command -> command.then(Commands.argument("player", StringArgumentType.word())
+                command -> command.then(SyrupCommandBuilders.argument("player", StringArgumentType.word())
                         .suggests(MuteCommands::suggestUnmuteTargets)
                         .executes(context -> unmute(context, StringArgumentType.getString(context, "player")))));
 
-        registrar.command("mutelist", SyrupCommands.Access.GAME_MASTERS,
+        registrar.command("mutelist", SyrupCommandRegistrar.Access.GAME_MASTERS,
                 source -> SyrupEssentialsConfig.get().admin().mute().enabled(),
                 command -> command.executes(MuteCommands::mutelist));
     }
 
     private static CompletableFuture<Suggestions> suggestOnlinePlayers(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder builder
     ) {
-        List<String> names = context.getSource().getServer().getPlayerList().getPlayers().stream()
-                .map(player -> player.getName().getString())
+        List<String> names = context.getSource().server().onlinePlayers().stream()
+                .map(SyrupPlayer::name)
                 .toList();
-        return SharedSuggestionProvider.suggest(names, builder);
+        return SyrupSuggestions.suggest(names, builder);
     }
 
     private static CompletableFuture<Suggestions> suggestUnmuteTargets(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder builder
     ) {
-        MinecraftServer server = context.getSource().getServer();
+        SyrupServer server = context.getSource().server();
         Set<String> names = new LinkedHashSet<>();
         for (MuteEntry entry : MuteManager.getActiveMutes(server).values()) {
             names.add(entry.playerName());
         }
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            names.add(player.getName().getString());
+        for (SyrupPlayer player : server.onlinePlayers()) {
+            names.add(player.name());
         }
-        return SharedSuggestionProvider.suggest(names, builder);
+        return SyrupSuggestions.suggest(names, builder);
     }
 
     private static CompletableFuture<Suggestions> suggestDurationOrReason(
-            CommandContext<CommandSourceStack> context,
+            CommandContext<SyrupCommandSource> context,
             SuggestionsBuilder builder
     ) {
         if (builder.getRemaining().contains(" ")) {
             return builder.buildFuture();
         }
-        return SharedSuggestionProvider.suggest(DURATION_SUGGESTIONS, builder);
+        return SyrupSuggestions.suggest(DURATION_SUGGESTIONS, builder);
     }
 
-    private static int mute(CommandContext<CommandSourceStack> context, String playerInput, String durationOrReason) {
-        MinecraftServer server = context.getSource().getServer();
+    private static int mute(CommandContext<SyrupCommandSource> context, String playerInput, String durationOrReason) {
+        SyrupServer server = context.getSource().server();
         Optional<TargetPlayer> resolved = resolveTarget(server, playerInput, false);
         if (resolved.isEmpty()) {
-            context.getSource().sendFailure(Component.literal("Player '" + playerInput + "' was not found."));
+            context.getSource().sendFailure(Component.text("Player '" + playerInput + "' was not found."));
             return 0;
         }
         TargetPlayer target = resolved.get();
@@ -119,7 +118,7 @@ public final class MuteCommands {
             MuteManager.DurationParseResult parsed = MuteManager.parseDurationToken(firstToken);
             if (parsed.isDurationToken()) {
                 if (!parsed.valid()) {
-                    context.getSource().sendFailure(Component.literal(parsed.error()));
+                    context.getSource().sendFailure(Component.text(parsed.error()));
                     return 0;
                 }
                 durationMs = parsed.durationMs();
@@ -131,57 +130,52 @@ public final class MuteCommands {
 
         long now = System.currentTimeMillis();
         long expiresAt = durationMs > 0L ? now + durationMs : MuteEntry.PERMANENT;
-        String actor = context.getSource().getTextName();
+        String actor = context.getSource().name();
         MuteEntry entry = new MuteEntry(target.name(), now, expiresAt, reason, actor);
 
         if (!DataManager.setMute(server, target.id(), entry)) {
-            context.getSource().sendFailure(Component.literal("Could not save mute entry."));
+            context.getSource().sendFailure(Component.text("Could not save mute entry."));
             return 0;
         }
 
-        ServerPlayer onlineTarget = server.getPlayerList().getPlayer(target.id());
-        if (onlineTarget != null) {
-            onlineTarget.sendSystemMessage(Component.literal(
-                    MuteManager.formatAppliedToTargetMessage(entry, durationMs)).withStyle(ChatFormatting.RED));
-        }
+        long effectiveDuration = durationMs;
+        server.player(target.id()).ifPresent(onlineTarget -> onlineTarget.sendMessage(
+                Component.text(MuteManager.formatAppliedToTargetMessage(entry, effectiveDuration), NamedTextColor.RED)));
 
         String summary = formatActorSummary(target.name(), durationMs, reason);
-        context.getSource().sendSuccess(() -> Component.literal(summary), true);
+        context.getSource().sendSuccess(Component.text(summary), true);
         return 1;
     }
 
-    private static int unmute(CommandContext<CommandSourceStack> context, String playerInput) {
-        MinecraftServer server = context.getSource().getServer();
+    private static int unmute(CommandContext<SyrupCommandSource> context, String playerInput) {
+        SyrupServer server = context.getSource().server();
         Optional<TargetPlayer> resolved = resolveTarget(server, playerInput, true);
         if (resolved.isEmpty()) {
-            context.getSource().sendFailure(Component.literal(playerInput + " is not muted."));
+            context.getSource().sendFailure(Component.text(playerInput + " is not muted."));
             return 0;
         }
         TargetPlayer target = resolved.get();
         if (MuteManager.getActiveMute(server, target.id()).isEmpty()
                 || !DataManager.clearMute(server, target.id())) {
-            context.getSource().sendFailure(Component.literal(target.name() + " is not muted."));
+            context.getSource().sendFailure(Component.text(target.name() + " is not muted."));
             return 0;
         }
 
-        ServerPlayer onlineTarget = server.getPlayerList().getPlayer(target.id());
-        if (onlineTarget != null) {
-            onlineTarget.sendSystemMessage(Component.literal("You have been unmuted.").withStyle(ChatFormatting.GREEN));
-        }
+        server.player(target.id()).ifPresent(onlineTarget ->
+                onlineTarget.sendMessage(Component.text("You have been unmuted.", NamedTextColor.GREEN)));
 
-        context.getSource().sendSuccess(() -> Component.literal("Unmuted " + target.name() + "."), true);
+        context.getSource().sendSuccess(Component.text("Unmuted " + target.name() + "."), true);
         return 1;
     }
 
-    private static int mutelist(CommandContext<CommandSourceStack> context) {
-        Map<UUID, MuteEntry> active = MuteManager.getActiveMutes(context.getSource().getServer());
+    private static int mutelist(CommandContext<SyrupCommandSource> context) {
+        Map<UUID, MuteEntry> active = MuteManager.getActiveMutes(context.getSource().server());
         if (active.isEmpty()) {
-            context.getSource().sendSuccess(() -> Component.literal("No players are currently muted."), false);
+            context.getSource().sendSuccess(Component.text("No players are currently muted."), false);
             return 1;
         }
         long now = System.currentTimeMillis();
-        context.getSource().sendSuccess(
-                () -> Component.literal("Muted players (" + active.size() + "):"), false);
+        context.getSource().sendSuccess(Component.text("Muted players (" + active.size() + "):"), false);
         for (MuteEntry entry : active.values()) {
             String timeText = entry.isPermanent()
                     ? "permanent"
@@ -197,21 +191,20 @@ public final class MuteCommands {
             if (entry.reason() != null && !entry.reason().isBlank()) {
                 line.append(": ").append(entry.reason());
             }
-            String formatted = line.toString();
-            context.getSource().sendSuccess(() -> Component.literal(formatted), false);
+            context.getSource().sendSuccess(Component.text(line.toString()), false);
         }
         return 1;
     }
 
     private static Optional<TargetPlayer> resolveTarget(
-            MinecraftServer server,
+            SyrupServer server,
             String input,
             boolean requireExistingMute
     ) {
-        for (ServerPlayer online : server.getPlayerList().getPlayers()) {
-            String name = online.getName().getString();
+        for (SyrupPlayer online : server.onlinePlayers()) {
+            String name = online.name();
             if (name.equalsIgnoreCase(input)) {
-                return Optional.of(new TargetPlayer(online.getUUID(), name));
+                return Optional.of(new TargetPlayer(online.uuid(), name));
             }
         }
 
@@ -223,9 +216,9 @@ public final class MuteCommands {
 
         try {
             UUID parsedId = UUID.fromString(input);
-            ServerPlayer online = server.getPlayerList().getPlayer(parsedId);
-            if (online != null) {
-                return Optional.of(new TargetPlayer(parsedId, online.getName().getString()));
+            Optional<SyrupPlayer> online = server.player(parsedId);
+            if (online.isPresent()) {
+                return Optional.of(new TargetPlayer(parsedId, online.get().name()));
             }
             Optional<MuteEntry> existingMute = DataManager.getMute(parsedId);
             if (existingMute.isPresent()) {
@@ -236,7 +229,7 @@ public final class MuteCommands {
                 if (savedData.isPresent()) {
                     return Optional.of(new TargetPlayer(parsedId, savedData.get().getPlayerName()));
                 }
-                if (isKnownPlayer(server, parsedId)) {
+                if (server.hasPlayerData(parsedId)) {
                     return Optional.of(new TargetPlayer(parsedId, parsedId.toString()));
                 }
             }
@@ -244,30 +237,15 @@ public final class MuteCommands {
         } catch (IllegalArgumentException ignored) {
         }
 
-        Optional<TargetPlayer> cached = findCachedProfile(server, input);
+        Optional<SyrupProfile> cached = server.cachedProfile(input);
         if (cached.isPresent()) {
-            TargetPlayer found = cached.get();
-            if (DataManager.getMute(found.id()).isPresent()
-                    || (!requireExistingMute && isKnownPlayer(server, found.id()))) {
-                return Optional.of(found);
+            SyrupProfile found = cached.get();
+            if (DataManager.getMute(found.uuid()).isPresent()
+                    || (!requireExistingMute && server.hasPlayerData(found.uuid()))) {
+                return Optional.of(new TargetPlayer(found.uuid(), found.name()));
             }
         }
         return Optional.empty();
-    }
-
-    private static Optional<TargetPlayer> findCachedProfile(MinecraftServer server, String input) {
-        //? if >=1.21.11 {
-        /*return server.services().nameToIdCache().get(input)
-                .map(profile -> new TargetPlayer(profile.id(), profile.name()));
-        *///?} else {
-        var cache = server.getProfileCache();
-        return cache == null ? Optional.empty() : cache.get(input)
-                .map(profile -> new TargetPlayer(profile.getId(), profile.getName()));
-        //?}
-    }
-
-    private static boolean isKnownPlayer(MinecraftServer server, UUID playerId) {
-        return Files.exists(server.getWorldPath(LevelResource.PLAYER_DATA_DIR).resolve(playerId + ".dat"));
     }
 
     private static int findFirstWhitespace(String text) {

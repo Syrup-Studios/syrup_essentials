@@ -1,92 +1,122 @@
 package net.syrupstudios.syrupessentials.data;
 
-import com.mojang.logging.LogUtils;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
-import lombok.Data;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.server.level.ServerPlayer;
-import net.syrupstudios.syruplibrary.teleport.SyrupTeleports;
-import net.syrupstudios.syruplibrary.teleport.TeleportTarget;
-import org.slf4j.Logger;
+import net.syrupstudios.syruplibrary.api.nbt.SyrupCompound;
+import net.syrupstudios.syruplibrary.api.world.SyrupLocation;
 
-import java.util.Optional;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
-@Data
 public class WorldData {
-    private static final Logger LOGGER = LogUtils.getLogger();
     private Warps warps;
     private String levelName;
-    private Map<String, TeleportTarget> pendingTeleports;
-    private Map<String, MuteEntry> mutes;
+    private final Map<String, SyrupLocation> pendingTeleports;
+    private final Map<String, MuteEntry> mutes;
+    /** The whole file root that this data was read from. Null for data that has not been read from a file. */
+    private final SyrupCompound source;
     private boolean update = false;
 
-    public WorldData(String levelName){
-        this.warps = new Warps();
-        this.levelName = levelName;
-        this.pendingTeleports = new HashMap<>();
-        this.mutes = new HashMap<>();
+    public WorldData(String levelName) {
+        this(new Warps(), levelName, Map.of(), Map.of(), null);
     }
 
-    public WorldData(Warps warps, String levelName){
-        this(warps, levelName, Map.of(), Map.of());
-    }
-
-    public WorldData(Warps warps, String levelName, Map<String, TeleportTarget> pendingTeleports){
-        this(warps, levelName, pendingTeleports, Map.of());
-    }
-
-    public WorldData(Warps warps, String levelName, Map<String, TeleportTarget> pendingTeleports, Map<String, MuteEntry> mutes){
+    private WorldData(
+            Warps warps,
+            String levelName,
+            Map<String, SyrupLocation> pendingTeleports,
+            Map<String, MuteEntry> mutes,
+            SyrupCompound source
+    ) {
         this.warps = warps;
         this.levelName = levelName;
         this.pendingTeleports = new HashMap<>(pendingTeleports);
         this.mutes = new HashMap<>(mutes);
+        this.source = source;
     }
 
-    public void triggerUpdate(){
+    /**
+     * Reads a world save file root.
+     *
+     * @throws IllegalArgumentException if a required field is missing or has the wrong type
+     */
+    public static WorldData read(SyrupCompound root) {
+        SyrupCompound world = NbtFields.requireCompound(root, "worldData");
+        Warps warps = new Warps(NbtFields.readDestinations(NbtFields.requireCompound(world, "warps")));
+        String levelName = NbtFields.requireString(world, "levelName");
+        Map<String, SyrupLocation> pendingTeleports = new HashMap<>();
+        if (world.contains("pendingTeleports")) {
+            SyrupCompound pendingTag = NbtFields.requireCompound(world, "pendingTeleports");
+            for (String key : pendingTag.keys()) {
+                SyrupCompound entryTag = pendingTag.getCompound(key)
+                        .orElseThrow(() -> new IllegalArgumentException("Invalid pending teleport entry: " + key));
+                pendingTeleports.put(key, NbtFields.readLocation(entryTag));
+            }
+        }
+        Map<String, MuteEntry> mutes = new HashMap<>();
+        if (world.contains("mutes")) {
+            SyrupCompound mutesTag = NbtFields.requireCompound(world, "mutes");
+            for (String key : mutesTag.keys()) {
+                SyrupCompound entryTag = mutesTag.getCompound(key)
+                        .orElseThrow(() -> new IllegalArgumentException("Invalid mute entry: " + key));
+                mutes.put(key, MuteEntry.read(entryTag));
+            }
+        }
+        return new WorldData(warps, levelName, pendingTeleports, mutes, root);
+    }
+
+    /**
+     * Writes the current values into the retained file root and returns it, keeping unknown fields.
+     */
+    public SyrupCompound toCompound() {
+        SyrupCompound root = source != null ? source : new SyrupCompound();
+        SyrupCompound world = root.getCompound("worldData").orElseGet(SyrupCompound::new);
+        SyrupCompound warpsTag = world.getCompound("warps").orElseGet(SyrupCompound::new);
+        NbtFields.writeDestinations(warpsTag, warps.getDestinations());
+        world.putCompound("warps", warpsTag);
+        world.putString("levelName", levelName);
+        SyrupCompound existingPending = world.getCompound("pendingTeleports").orElseGet(SyrupCompound::new);
+        SyrupCompound writtenPending = new SyrupCompound();
+        for (Map.Entry<String, SyrupLocation> entry : pendingTeleports.entrySet()) {
+            SyrupCompound entryTag = existingPending.getCompound(entry.getKey()).orElseGet(SyrupCompound::new);
+            NbtFields.writeLocation(entryTag, entry.getValue());
+            writtenPending.put(entry.getKey(), entryTag);
+        }
+        world.putCompound("pendingTeleports", writtenPending);
+        SyrupCompound existingMutes = world.getCompound("mutes").orElseGet(SyrupCompound::new);
+        SyrupCompound writtenMutes = new SyrupCompound();
+        for (Map.Entry<String, MuteEntry> entry : mutes.entrySet()) {
+            SyrupCompound entryTag = existingMutes.getCompound(entry.getKey()).orElseGet(SyrupCompound::new);
+            writtenMutes.put(entry.getKey(), entry.getValue().toCompound(entryTag));
+        }
+        world.putCompound("mutes", writtenMutes);
+        root.putCompound("worldData", world);
+        return root;
+    }
+
+    public Warps getWarps() {
+        return warps;
+    }
+
+    public String getLevelName() {
+        return levelName;
+    }
+
+    public boolean isUpdate() {
+        return update;
+    }
+
+    public void triggerUpdate() {
         this.update = true;
     }
 
-    public void clearUpdate(){
+    public void clearUpdate() {
         this.update = false;
         this.warps.clearUpdate();
     }
 
-    public static final Codec<WorldData> CODEC = RecordCodecBuilder.create(builder -> builder.group(
-            Warps.CODEC.fieldOf("warps").forGetter(worldData -> worldData.warps),
-            Codec.STRING.fieldOf("levelName").forGetter(worldData -> worldData.levelName),
-            Codec.unboundedMap(Codec.STRING, TeleportTarget.CODEC)
-                    .optionalFieldOf("pendingTeleports", Map.of())
-                    .forGetter(worldData -> worldData.pendingTeleports),
-            Codec.unboundedMap(Codec.STRING, MuteEntry.CODEC)
-                    .optionalFieldOf("mutes", Map.of())
-                    .forGetter(worldData -> worldData.mutes)
-        ).apply(builder, WorldData::new));
-
-    public void readNbt(CompoundTag tag){
-        Optional<WorldData> worldData = CODEC.parse(NbtOps.INSTANCE, tag.get("worldData"))
-                .resultOrPartial(LOGGER::error);
-
-        worldData.ifPresent(data -> {
-            warps = data.getWarps();
-            levelName = data.getLevelName();
-            pendingTeleports = new HashMap<>(data.pendingTeleports);
-            mutes = new HashMap<>(data.mutes);
-        });
-    }
-
-    public CompoundTag writeNbt() {
-        CompoundTag tag = new CompoundTag();
-        tag.put("worldData",CODEC.encodeStart(NbtOps.INSTANCE, this).resultOrPartial(LOGGER::error).orElse(null));
-        return tag;
-    }
-
-    public void createWarp(String name, ServerPlayer serverPlayer) {
-        this.warps.addLocation(name, SyrupTeleports.capture(serverPlayer));
+    public void createWarp(String name, SyrupLocation location) {
+        this.warps.addLocation(name, location);
         triggerUpdate();
     }
 
@@ -95,42 +125,37 @@ public class WorldData {
         triggerUpdate();
     }
 
-    public void setPendingTeleport(UUID playerId, TeleportTarget target) {
+    public void setPendingTeleport(UUID playerId, SyrupLocation target) {
         pendingTeleports.put(playerId.toString(), target);
         triggerUpdate();
     }
 
-    public Optional<TeleportTarget> getPendingTeleport(UUID playerId) {
+    public Optional<SyrupLocation> getPendingTeleport(UUID playerId) {
         return Optional.ofNullable(pendingTeleports.get(playerId.toString()));
     }
 
     public void clearPendingTeleport(UUID playerId) {
-        if (pendingTeleports.remove(playerId.toString()) != null) triggerUpdate();
+        if (pendingTeleports.remove(playerId.toString()) != null) {
+            triggerUpdate();
+        }
     }
 
-    /** Stores or replaces a mute record for {@code playerId} and marks world data dirty. */
     public void setMute(UUID playerId, MuteEntry entry) {
         mutes.put(playerId.toString(), entry);
         triggerUpdate();
     }
 
-    /** Returns the stored mute record for {@code playerId}, if present. */
     public Optional<MuteEntry> getMute(UUID playerId) {
         return Optional.ofNullable(mutes.get(playerId.toString()));
     }
 
-    /** Removes a mute record for {@code playerId}, returning true if one existed. */
-    public boolean clearMute(UUID playerId) {
+    public void clearMute(UUID playerId) {
         if (mutes.remove(playerId.toString()) != null) {
             triggerUpdate();
-            return true;
         }
-        return false;
     }
 
-    /** Returns an immutable copy of all stored mute entries keyed by player UUID string. */
     public Map<String, MuteEntry> getMutesSnapshot() {
         return Map.copyOf(mutes);
     }
-
 }
