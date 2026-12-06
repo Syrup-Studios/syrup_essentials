@@ -33,3 +33,5 @@ stonecutter {
         vcsVersion = "1.20.1-fabric"
     }
 }
+
+include("universal")

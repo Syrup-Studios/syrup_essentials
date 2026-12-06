@@ -1,0 +1,22 @@
+{
+	"schemaVersion": 1,
+	"id": "${modId}",
+	"version": "${version}",
+	"name": "${modName}",
+	"description": "${modDescription}",
+	"authors": [
+		"${authors}"
+	],
+	"contact": {
+		"sources": "${sources}"
+	},
+	"license": "${license}",
+	"environment": "*",
+	"depends": {
+		"fabricloader": ">=0.19.2",
+		"minecraft": ">=1.20",
+		"java": ">=17",
+		"fabric-api": "*",
+		"syrup_library": ">=${syrupLibraryVersion}"
+	}
+}
