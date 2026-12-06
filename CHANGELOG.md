@@ -1,4 +1,3 @@
-# 0.7.0
+# 0.7.1
 
-- Syrup Essentials now ships as a single universal jar for Fabric, Forge, and NeoForge across Minecraft 1.20 through 26.3, built on the version-free Syrup Library API (`syrup_library` 0.7.0+).
-- Fixed `/leaderboard` showing raw UUIDs for offline players who are no longer in the server profile cache by resolving their usernames asynchronously from Mojang.
+- Added `pack.mcmeta` so Forge 1.20.1 no longer shows a missing `ResourcePackInfo` warning on startup.
