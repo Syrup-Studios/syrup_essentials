@@ -7,6 +7,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.syrupstudios.syrupessentials.config.SyrupEssentialsConfig;
 import net.syrupstudios.syrupessentials.data.PlayerData;
 import net.syrupstudios.syrupessentials.util.DataManager;
+import net.syrupstudios.syrupessentials.util.PlayerNameLookup;
 import net.syrupstudios.syruplibrary.api.command.SyrupArguments;
 import net.syrupstudios.syruplibrary.api.command.SyrupCommandBuilders;
 import net.syrupstudios.syruplibrary.api.command.SyrupCommandRegistrar;
@@ -521,28 +522,22 @@ public final class MiscellaneousCommands {
             return 0;
         }
 
-        SyrupServer server = context.getSource().server();
-        context.getSource().sendSuccess(Component.translatable()
-                .key("syrup_essentials.leaderboard.title")
-                .fallback("Leaderboard [ %s ]")
-                .arguments(Component.text(leaderboard.name().replace('_', ' ')))
-                .build(), false);
-
+        SyrupCommandSource source = context.getSource();
+        SyrupServer server = source.server();
         Map<UUID, Double> values = leaderboard.values().apply(server);
-        List<LeaderboardRow> rows = new ArrayList<>();
+        List<LeaderboardEntry> entries = new ArrayList<>();
         for (Map.Entry<UUID, Double> entry : values.entrySet()) {
             double value = entry.getValue();
             if (!Double.isFinite(value) || value == 0) {
                 continue;
             }
-            UUID playerId = entry.getKey();
-            String name = resolvePlayerName(server, playerId);
-            rows.add(new LeaderboardRow(playerId, name, value, leaderboard.format().apply(value)));
+            entries.add(new LeaderboardEntry(entry.getKey(), value));
         }
 
-        rows.sort(Comparator.comparingDouble(LeaderboardRow::value).reversed());
-        if (rows.isEmpty()) {
-            context.getSource().sendSuccess(Component.translatable()
+        entries.sort(Comparator.comparingDouble(LeaderboardEntry::value).reversed());
+        if (entries.isEmpty()) {
+            sendLeaderboardTitle(source, leaderboard);
+            source.sendSuccess(Component.translatable()
                     .key("syrup_essentials.leaderboard.empty")
                     .fallback("No data.")
                     .color(NamedTextColor.GRAY)
@@ -550,27 +545,62 @@ public final class MiscellaneousCommands {
             return 0;
         }
 
-        UUID callerId = context.getSource().player().map(SyrupPlayer::uuid).orElse(null);
-        for (int i = 0; i < Math.min(20, rows.size()); i++) {
-            LeaderboardRow row = rows.get(i);
+        List<LeaderboardEntry> topEntries = List.copyOf(entries.subList(0, Math.min(20, entries.size())));
+        UUID callerId = source.player().map(SyrupPlayer::uuid).orElse(null);
+
+        List<UUID> unresolved = new ArrayList<>();
+        for (LeaderboardEntry entry : topEntries) {
+            if (resolveLocalPlayerName(server, entry.playerId()) == null
+                    && PlayerNameLookup.shouldLookup(entry.playerId())) {
+                unresolved.add(entry.playerId());
+            }
+        }
+
+        if (unresolved.isEmpty()) {
+            sendLeaderboardRows(source, server, leaderboard, callerId, topEntries);
+        } else {
+            PlayerNameLookup.resolveAllAsync(unresolved)
+                    .whenComplete((ignored, error) -> server.execute(() ->
+                            sendLeaderboardRows(source, server, leaderboard, callerId, topEntries)));
+        }
+        return entries.size();
+    }
+
+    private static void sendLeaderboardTitle(SyrupCommandSource source, Leaderboard leaderboard) {
+        source.sendSuccess(Component.translatable()
+                .key("syrup_essentials.leaderboard.title")
+                .fallback("Leaderboard [ %s ]")
+                .arguments(Component.text(leaderboard.name().replace('_', ' ')))
+                .build(), false);
+    }
+
+    private static void sendLeaderboardRows(SyrupCommandSource source, SyrupServer server,
+                                            Leaderboard leaderboard, UUID callerId,
+                                            List<LeaderboardEntry> topEntries) {
+        sendLeaderboardTitle(source, leaderboard);
+        for (int i = 0; i < topEntries.size(); i++) {
+            LeaderboardEntry entry = topEntries.get(i);
             int rank = i + 1;
+            String name = resolvePlayerName(server, entry.playerId());
+            String formattedValue = leaderboard.format().apply(entry.value());
             NamedTextColor rankColor = rank == 1 ? NamedTextColor.GOLD
                     : rank == 2 ? NamedTextColor.AQUA
                     : rank == 3 ? NamedTextColor.RED : NamedTextColor.GRAY;
-            NamedTextColor nameColor = row.playerId().equals(callerId)
+            NamedTextColor nameColor = entry.playerId().equals(callerId)
                     ? NamedTextColor.GREEN : NamedTextColor.YELLOW;
             Component line = Component.text(String.format(Locale.ROOT, "#%02d ", rank), rankColor)
-                    .append(Component.text(row.name(), nameColor))
-                    .append(Component.text(": " + row.formattedValue(), NamedTextColor.WHITE));
-            context.getSource().sendSuccess(line, false);
+                    .append(Component.text(name, nameColor))
+                    .append(Component.text(": " + formattedValue, NamedTextColor.WHITE));
+            source.sendSuccess(line, false);
         }
-        return rows.size();
     }
 
-    private static String resolvePlayerName(SyrupServer server, UUID playerId) {
+    private static String resolveLocalPlayerName(SyrupServer server, UUID playerId) {
         String name = server.player(playerId)
                 .map(player -> plainText(player.displayName()))
-                .orElseGet(() -> server.cachedPlayerName(playerId).orElse(playerId.toString()));
+                .orElseGet(() -> server.cachedPlayerName(playerId)
+                        .or(() -> PlayerNameLookup.getCachedName(playerId))
+                        .orElse(null));
         PlayerData saved = DataManager.getSavedPlayerData(server, playerId).orElse(null);
         if (saved != null && saved.getNickname() != null && !saved.getNickname().isBlank()) {
             name = plainText(formatNickname(saved.getNickname()));
@@ -578,6 +608,11 @@ public final class MiscellaneousCommands {
             name = saved.getPlayerName();
         }
         return name;
+    }
+
+    private static String resolvePlayerName(SyrupServer server, UUID playerId) {
+        String name = resolveLocalPlayerName(server, playerId);
+        return name != null ? name : playerId.toString();
     }
 
     private static int listLeaderboards(CommandContext<SyrupCommandSource> context) {
@@ -629,6 +664,6 @@ public final class MiscellaneousCommands {
                                DoubleFunction<String> format) {
     }
 
-    private record LeaderboardRow(UUID playerId, String name, double value, String formattedValue) {
+    private record LeaderboardEntry(UUID playerId, double value) {
     }
 }
