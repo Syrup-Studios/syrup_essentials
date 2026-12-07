@@ -1,24 +1,59 @@
+<small>I'm in dire need of a better description system</small>
+
+<div align="center">
+
 # Syrup Essentials
 
-This repository builds ten Fabric, Forge, and NeoForge targets.
+**Server-side homes, warps, TPA, kits, portable workstations, and moderation tools for Fabric, Forge, and NeoForge.**
 
-- Minecraft 1.20.1: Fabric and Forge
-- Minecraft 1.21.1: Fabric and NeoForge
-- Minecraft 1.21.11: Fabric and NeoForge
-- Minecraft 26.2: Fabric and NeoForge
-- Minecraft 26.3: Fabric and NeoForge
+[![Documentation](https://img.shields.io/badge/Docs-Read%20the%20Wiki-2ea44f?style=for-the-badge)](https://repodocs.net/en/project/syrup-essentials/latest/docs/)
+[![Server Side](https://img.shields.io/badge/Environment-Server%20Side-5865F2?style=for-the-badge)](#requirements)
+[![Loaders](https://img.shields.io/badge/Loaders-Fabric%20%7C%20Forge%20%7C%20NeoForge-f97316?style=for-the-badge)](#requirements)
 
-```sh
-./gradlew build
-./gradlew buildAndCollect
+</div>
+
+> [!WARNING]
+> Syrup Essentials is in **beta**. Features can still change, and bugs may occur. Back up your world before updating.
+
+---
+
+### What's inside
+
+| | |
+| :--- | :--- |
+| **Teleportation** | Homes, warps, spawn, TPA requests, `/back` history, and safe `/rtp` with cooldowns, warmups, and dimension limits. |
+| **Item Kits** | Save kits from your inventory or hotbar, set one-time or timed cooldowns, and auto-grant starter kits on join. |
+| **Workstations** | Open a virtual crafting table, anvil, smithing table, stonecutter, grindstone, loom, cartography table, ender chest, or trashcan anywhere. |
+| **Nicknames & Social** | Color and hex `/nick` formatting, `/hat`, `[REC]` / `[LIVE]` tags, `/near`, `/kickme`, and top-20 `/leaderboard` stats. |
+| **Moderation & Admin** | Timed or permanent `/mute` (online and offline), `/invsee`, `/heal`, `/feed`, persistent `/fly` and `/god`, `/speed`, and offline teleports. |
+| **Server-Friendly Setup** | Hot-reloadable `config/syrup_essentials.json5`, optional `/syrupessentials` command namespacing, and full LuckPerms permission node support. |
+
+---
+
+### Quick examples
+
+```text
+/sethome base
+/rtp
+/nick &#FF8800Sun
+/kit create_from_player_hotbar starter once
+/mute Alex 1h Spamming chat
 ```
 
-The active target is `1.20.1-fabric`, selected in `stonecutter.gradle.kts`. Target-specific settings are in `stonecutter.properties.yaml`. Collected jars are written to `build/libs/0.6.0/`.
+---
 
-Gradle downloads the Java 17, 21, or 25 toolchain for the selected target.
+### Requirements
 
-## Command permissions
+- **Server-side only:** Clients do not need to install Syrup Essentials.
+- **Syrup Library:** Required on all loaders.
+- **Fabric API:** Required on Fabric.
 
-Each command uses `syrup_essentials.command.<command>`. User commands default to all players. `setwarp`, `teleport_last`, `delwarp`, `tpx`, `tp_offline`, `jump`, `homefor`, `sethomefor`, `delhomefor`, `listhomesfor`, `invsee`, `crafting`, `anvil`, `smithing`, `stonecutter`, `grindstone`, `loom`, `cartography`, `enderchest`, `heal`, `feed`, `extinguish`, `mute`, `unmute`, `mutelist`, `kit`, `near`, `nicknamefor`, `fly`, `god`, `speed`, and `reload` default to operators. On Fabric 26.2+, the node is represented as `syrup_essentials:command.<command>`; Forge, NeoForge, and older Fabric use `syrup_essentials.command.<command>`.
+---
 
-`/leaderboard` lists available statistics. Select `deaths`, `time_played`, `deaths_per_hour`, `player_kills`, `mob_kills`, `damage_dealt`, `jumps`, `distance_walked`, or `time_since_death` to display the top 20 players. Offline player statistics are read from the world's `stats` directory. `/nickname [name]` (or `/nick [name]`) sets or clears your display name with `&` color/style and `&#RRGGBB` hex formatting. Nicknames are saved with player data and default to a 32-character visible limit. All commands can be toggled in `syrup_essentials.json5`.
+### Documentation
+
+Full command lists, config options, and LuckPerms examples live on the wiki:
+
+- **[Overview](https://repodocs.net/en/project/syrup-essentials/latest/docs/)**
+- **[Teleportation](https://repodocs.net/en/project/syrup-essentials/latest/docs/commands/teleportation/)** · **[Kits](https://repodocs.net/en/project/syrup-essentials/latest/docs/commands/kits/)** · **[Workstations](https://repodocs.net/en/project/syrup-essentials/latest/docs/commands/workstations-and-inventory/)** · **[Admin](https://repodocs.net/en/project/syrup-essentials/latest/docs/commands/admin-and-moderation/)** · **[Utilities](https://repodocs.net/en/project/syrup-essentials/latest/docs/commands/utilities-and-social/)**
+- **[Configuration](https://repodocs.net/en/project/syrup-essentials/latest/docs/configuration/)** · **[Permissions](https://repodocs.net/en/project/syrup-essentials/latest/docs/permissions/)**
