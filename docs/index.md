@@ -6,11 +6,12 @@ Syrup Essentials is a server-side mod for Fabric, Forge, and NeoForge. It adds h
 
 | Minecraft | Loaders | Required mod |
 | --- | --- | --- |
-| `26.3` | Fabric, NeoForge | Syrup Library `0.6.0` |
-| `26.2` | Fabric, NeoForge | Syrup Library `0.6.0` |
-| `1.21.11` | Fabric, NeoForge | Syrup Library `0.6.0` |
-| `1.21.1` | Fabric, NeoForge | Syrup Library `0.6.0` |
-| `1.20.1` | Fabric, Forge | Syrup Library `0.6.0` |
+| `26.4` | Fabric, NeoForge | Syrup Library `0.7.3` |
+| `26.3` | Fabric, NeoForge | Syrup Library `0.7.3` |
+| `26.2` | Fabric, NeoForge | Syrup Library `0.7.3` |
+| `1.21.11` | Fabric, NeoForge | Syrup Library `0.7.3` |
+| `1.21.1` | Fabric, NeoForge | Syrup Library `0.7.3` |
+| `1.20.1` | Fabric, Forge | Syrup Library `0.7.3` |
 
 Fabric servers also need Fabric API.
 
